@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
+from .countries import is_african
 from .engines.analyzers import CATEGORIES
 from .engines.base import normalize
 from .fx import to_usd
@@ -19,8 +20,18 @@ def score(company: Company, tender: Tender) -> tuple[float, list[str]]:
     for word in company.excluded_keywords or []:
         if normalize(word) and normalize(word) in text:
             return 0.0, [f"exclu : « {word} »"]
-    if company.target_countries and tender.country not in company.target_countries:
-        return 0.0, ["pays hors cible"]
+    if is_african(tender.country):
+        if not company.target_countries:
+            return 0.0, ["aucun pays cible choisi"]
+        if tender.country not in company.target_countries:
+            return 0.0, ["pays hors cible"]
+    elif tender.country in ("", "XX"):
+        pass  # avis multi-pays (bailleur) : jugé sur le secteur
+    elif company.scope != "africa_world":  # marché hors d'Afrique : seulement si l'entreprise a choisi l'option monde
+        return 0.0, ["marché hors d'Afrique"]
+    foreign_bidder = tender.country != company.country  # l'entreprise soumissionne hors de son pays
+    if foreign_bidder and tender.international is False:
+        return 0.0, ["réservé aux entreprises nationales"]
     if tender.deadline and tender.deadline.replace(tzinfo=tender.deadline.tzinfo or UTC) < datetime.now(UTC):
         return 0.0, ["date limite dépassée"]
     if tender.amount_usd:  # comparaison en dollars : l'entreprise et le marché peuvent avoir des monnaies différentes
@@ -55,6 +66,14 @@ def score(company: Company, tender: Tender) -> tuple[float, list[str]]:
     if tender.country == company.country:
         s += 8
         reasons.append("marché dans votre pays")
+    elif tender.international:
+        s += 6
+        reasons.append("ouvert aux entreprises étrangères")
+    elif foreign_bidder:
+        s -= 5
+        reasons.append("ouverture internationale à vérifier")
+    if tender.local_partner and company.is_foreign:
+        reasons.append("partenaire local conseillé")
     elif tender.zone == "INTERNATIONAL" or tender.source_id.startswith(("worldbank", "afdb", "ungm", "undp")):
         s += 3  # financement international : paiements plus sûrs
     if tender.deadline:

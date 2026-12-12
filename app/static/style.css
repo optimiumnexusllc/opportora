@@ -31,7 +31,7 @@ section{padding:36px 0}
 h2{font-family:Georgia,serif;font-size:30px}
 form .row{margin-bottom:14px}
 label{display:block;font-weight:700;margin-bottom:5px}
-input,select,textarea{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;font-size:15px;background:#fff}
+input,select,textarea{font-family:inherit;width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;font-size:15px;background:#fff}
 .checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:6px}
 .checks label{font-weight:500;display:flex;gap:8px;align-items:center}
 .checks input{width:auto}

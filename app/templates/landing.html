@@ -10,6 +10,11 @@
   <div class="card"><div class="price">70+</div>{{ 'portails et bailleurs surveillés' if lang == 'fr' else 'portals and donors monitored' }}</div>
   <div class="card"><div class="price">06:07</div>{{ 'chaque matin, GMT' if lang == 'fr' else 'every morning, GMT' }}</div>
 </section>
+<section class="card" style="border-left:4px solid var(--gold)">
+  <h2 style="margin-top:0">{{ t('intl_title') }}</h2>
+  <p>{{ t('intl_text') }}</p>
+  <a class="btn" href="/inscription">{{ t('cta_trial') }}</a>
+</section>
 <section id="comment"><h2>{{ t('how') }}</h2>
 <div class="grid g3">
   <div class="card"><h3>{{ t('how1_t') }}</h3><p>{{ t('how1') }}</p></div>
@@ -22,7 +27,7 @@
   <div class="card plan {% if p.code == 'pro' %}featured{% endif %}">
     <h3>{{ p.name }}</h3>
     <div class="price">{{ "{:,}".format(p.price_fcfa).replace(",", " ") }} <small>FCFA {{ t('per_month') }}</small></div>
-    <div class="muted">≈ {{ p.price_usd }} USD {{ t('per_month') }}</div>
+    <div class="muted">≈ {{ p.price_usd }} USD · {{ p.price_eur }} EUR {{ t('per_month') }}</div>
     <ul class="ticks">{% for f in (p.features if lang == 'fr' else p.features_en) %}<li>{{ f }}</li>{% endfor %}</ul>
     <a class="btn {% if p.code != 'pro' %}ghost{% endif %}" href="/inscription">{{ t('start') }}</a>
   </div>

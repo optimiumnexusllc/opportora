@@ -99,7 +99,7 @@ def name(code: str) -> str:
 def zone_of(code: str) -> str:
     c = COUNTRIES.get(code)
     if not c:
-        return "AFRIQUE"
+        return "MONDE" if code and code != "XX" else "INTERNATIONAL"
     for bloc in ("UEMOA", "CEMAC", "EAC", "SADC", "CEDEAO", "COMESA", "UMA"):
         if bloc in c.blocs:
             return bloc
@@ -108,3 +108,68 @@ def zone_of(code: str) -> str:
 
 def code_from_name(text: str) -> str:
     return BY_EN_NAME.get((text or "").strip().lower(), "")
+
+
+# --------------------------------------------------------------------------------------------
+# Reste du monde : entreprises étrangères qui visent l'Afrique, et marchés hors d'Afrique
+# --------------------------------------------------------------------------------------------
+import gettext  # noqa: E402
+from functools import lru_cache  # noqa: E402
+
+import pycountry  # noqa: E402
+
+EUROZONE = {"AT", "BE", "BG", "CY", "DE", "EE", "ES", "FI", "FR", "GR", "HR", "IE", "IT", "LT", "LU", "LV", "MT", "NL", "PT",
+            "SI", "SK", "MC", "AD", "SM", "VA", "ME", "XK"}
+WORLD_CURRENCY = {"GB": "GBP", "CH": "CHF", "CA": "CAD", "CN": "CNY", "IN": "INR", "TR": "TRY", "AE": "AED", "JP": "JPY",
+                  "BR": "BRL", "SA": "SAR", "QA": "QAR", "KR": "KRW", "LB": "USD", "US": "USD"}
+WORLD_REGION_FR = "Reste du monde"
+_FR = gettext.translation("iso3166-1", pycountry.LOCALES_DIR, languages=["fr"], fallback=True)
+
+
+@lru_cache
+def world() -> dict[str, tuple[str, str]]:
+    """Pays hors d'Afrique : code -> (nom français, nom anglais)."""
+    out = {}
+    for c in pycountry.countries:
+        if c.alpha_2 in COUNTRIES:
+            continue
+        en = getattr(c, "common_name", None) or c.name
+        out[c.alpha_2] = (_FR.gettext(c.name), en)
+    return dict(sorted(out.items(), key=lambda kv: kv[1][0]))
+
+
+def is_african(code: str) -> bool:
+    return code in COUNTRIES
+
+
+def is_known(code: str) -> bool:
+    return code in COUNTRIES or code in world()
+
+
+def currency_of(code: str) -> str:
+    if code in COUNTRIES:
+        return COUNTRIES[code].currency
+    if code in EUROZONE:
+        return "EUR"
+    return WORLD_CURRENCY.get(code, "USD")
+
+
+def country_name(code: str, lang: str = "fr") -> str:
+    if code in COUNTRIES:
+        c = COUNTRIES[code]
+        return c.en if lang == "en" else c.fr
+    w = world().get(code)
+    if w:
+        return w[1] if lang == "en" else w[0]
+    return {"XX": "International", "WW": "Monde" if lang == "fr" else "World"}.get(code, code)
+
+
+def world_code_from_name(text: str) -> str:
+    """Code ISO de n'importe quel pays à partir de son nom anglais (Afrique d'abord)."""
+    code = code_from_name(text)
+    if code:
+        return code
+    try:
+        return pycountry.countries.search_fuzzy(text)[0].alpha_2
+    except (LookupError, AttributeError):
+        return ""

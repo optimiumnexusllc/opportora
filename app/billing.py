@@ -2,7 +2,7 @@
 
 - CinetPay : Mobile Money + carte en zone franc CFA, Guinée et RD Congo (XOF, XAF, GNF, CDF)
 - Paystack : Nigeria, Ghana, Kenya, Afrique du Sud, Côte d'Ivoire (NGN, GHS, KES, ZAR, XOF)
-- Stripe   : carte bancaire en USD pour tous les autres pays (secours universel)
+- Stripe   : carte bancaire en USD (ou en EUR pour la zone euro) pour tous les autres pays, Afrique et monde
 Sans clés configurées, un mode démo simule le paiement (pratique en développement).
 """
 from __future__ import annotations
@@ -16,7 +16,7 @@ from datetime import UTC, datetime, timedelta
 import httpx
 
 from .config import get_settings
-from .countries import COUNTRIES
+from .countries import currency_of
 from .fx import convert
 from .models import Company, Payment, Subscription
 
@@ -27,6 +27,7 @@ class Plan:
     name: str
     price_fcfa: int
     price_usd: int
+    price_eur: int
     max_countries: int | None
     channels: tuple[str, ...]
     users: int
@@ -35,17 +36,19 @@ class Plan:
 
 
 PLANS = {
-    "essentiel": Plan("essentiel", "Essentiel", 15_000, 25, 1, ("email",), 1,
+    "essentiel": Plan("essentiel", "Essentiel", 15_000, 25, 23, 1, ("email",), 1,
                       ("1 pays surveillé", "Alertes quotidiennes par e-mail", "Résumé + check-list des pièces"),
                       ("1 country monitored", "Daily e-mail alerts", "Summary + document checklist")),
-    "pro": Plan("pro", "Pro", 35_000, 59, 5, ("email", "whatsapp", "telegram"), 3,
-                ("Jusqu'à 5 pays", "Alertes e-mail + WhatsApp", "Analyse approfondie du DAO", "Bailleurs internationaux", "3 utilisateurs"),
-                ("Up to 5 countries", "E-mail + WhatsApp alerts", "In-depth tender document analysis", "International donors", "3 users")),
-    "entreprise": Plan("entreprise", "Entreprise", 80_000, 135, None, ("email", "whatsapp", "telegram"), 10,
-                       ("Les 54 pays d'Afrique", "Banque mondiale, BAD, ONU, communautés régionales", "10 utilisateurs",
-                        "Accompagnement au montage des offres"),
-                       ("All 54 African countries", "World Bank, AfDB, UN, regional bodies", "10 users",
-                        "Bid preparation support")),
+    "pro": Plan("pro", "Pro", 35_000, 59, 55, 5, ("email", "whatsapp", "telegram"), 3,
+                ("Jusqu'à 5 pays", "Alertes e-mail + WhatsApp", "Analyse approfondie du DAO", "Bailleurs internationaux",
+                 "Mise en relation avec des partenaires", "3 utilisateurs"),
+                ("Up to 5 countries", "E-mail + WhatsApp alerts", "In-depth tender document analysis", "International donors",
+                 "Partner matchmaking", "3 users")),
+    "entreprise": Plan("entreprise", "Entreprise", 80_000, 135, 125, None, ("email", "whatsapp", "telegram"), 10,
+                       ("Les 54 pays d'Afrique", "Banque mondiale, BAD, ONU, communautés régionales", "Marchés internationaux hors d'Afrique",
+                        "Mise en relation avec des partenaires", "10 utilisateurs", "Accompagnement au montage des offres"),
+                       ("All 54 African countries", "World Bank, AfDB, UN, regional bodies", "International tenders outside Africa",
+                        "Partner matchmaking", "10 users", "Bid preparation support")),
 }
 
 CINETPAY = {"XOF", "XAF", "GNF", "CDF"}
@@ -54,7 +57,7 @@ PAYSTACK = {"NG": "NGN", "GH": "GHS", "KE": "KES", "ZA": "ZAR", "CI": "XOF"}
 
 def provider_for(country: str) -> str:
     s = get_settings()
-    cur = COUNTRIES[country].currency if country in COUNTRIES else "USD"
+    cur = currency_of(country)
     if country in PAYSTACK and s.paystack_secret_key and (country != "CI" or not s.cinetpay_api_key):
         return "paystack"
     if cur in CINETPAY and s.cinetpay_api_key:
@@ -66,10 +69,12 @@ def provider_for(country: str) -> str:
 
 def price_for(plan: Plan, country: str) -> tuple[int, str]:
     """Prix mensuel et monnaie facturée pour une entreprise de ce pays."""
-    cur = COUNTRIES[country].currency if country in COUNTRIES else "USD"
+    cur = currency_of(country)
     provider = provider_for(country)
     if cur in ("XOF", "XAF"):
         return plan.price_fcfa, cur
+    if cur == "EUR":  # partenaires européens : facturés en euros (Stripe)
+        return plan.price_eur, "EUR"
     if provider == "paystack" or (provider == "cinetpay" and cur in CINETPAY):
         local = convert(plan.price_usd, "USD", cur)
         step = 1000 if local and local > 50_000 else 10

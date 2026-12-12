@@ -30,6 +30,17 @@ class Company(Base):
     max_amount: Mapped[float | None] = mapped_column(Float, nullable=True)
     currency: Mapped[str] = mapped_column(String(3), default="XOF")
     language: Mapped[str] = mapped_column(String(2), default="fr")  # fr | en
+    # Ouverture internationale
+    scope: Mapped[str] = mapped_column(String(20), default="africa")  # africa | africa_world (marchés hors d'Afrique aussi)
+    open_to_partnership: Mapped[bool] = mapped_column(Boolean, default=False)  # visible dans l'annuaire des partenaires
+    partnership_offer: Mapped[str] = mapped_column(Text, default="")  # ce que l'entreprise apporte / recherche
+    website: Mapped[str] = mapped_column(String(300), default="")
+
+    @property
+    def is_foreign(self) -> bool:
+        from .countries import is_african
+
+        return not is_african(self.country)
     # Canaux d'envoi
     notify_email: Mapped[str] = mapped_column(String(200), default="")
     notify_whatsapp: Mapped[str] = mapped_column(String(30), default="")
@@ -94,6 +105,8 @@ class Tender(Base):
     currency: Mapped[str] = mapped_column(String(3), default="")
     amount_usd: Mapped[float | None] = mapped_column(Float, nullable=True)
     raw_text: Mapped[str] = mapped_column(Text, default="")
+    international: Mapped[bool | None] = mapped_column(Boolean, nullable=True)  # ouvert aux étrangers ? None = à vérifier
+    local_partner: Mapped[bool] = mapped_column(Boolean, default=False)  # groupement / contenu local mentionné
     # Enrichissement par l'analyseur
     summary: Mapped[str] = mapped_column(Text, default="")  # français
     summary_en: Mapped[str] = mapped_column(Text, default="")
@@ -123,6 +136,22 @@ class Match(Base):
     delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     status: Mapped[str] = mapped_column(String(20), default="new")  # new|saved|applied|dismissed
     tender: Mapped[Tender] = relationship()
+
+
+class PartnerRequest(Base):
+    """Demande de mise en relation entre deux entreprises (l'entreprise contactée a accepté d'être visible)."""
+
+    __tablename__ = "partner_requests"
+    __table_args__ = (UniqueConstraint("from_company_id", "to_company_id", "tender_id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    from_company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"), index=True)
+    to_company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"), index=True)
+    tender_id: Mapped[int | None] = mapped_column(ForeignKey("tenders.id"), nullable=True)
+    message: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(20), default="sent")  # sent | accepted | declined
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    from_company: Mapped[Company] = relationship(foreign_keys=[from_company_id])
+    to_company: Mapped[Company] = relationship(foreign_keys=[to_company_id])
 
 
 class Run(Base):

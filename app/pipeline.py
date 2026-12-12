@@ -15,12 +15,16 @@ from .engines.analyzers import RulesAnalyzer, get_analyzer
 from .engines.base import RawTender, Source, load_sources
 from .engines.collector_api import OCDSCollector, WorldBankCollector
 from .engines.collector_http import HttpCollector
+from .engines.openness import international_status, needs_local_partner
 from .fx import to_usd
 from .matching import is_match
 from .models import Company, Match, Run, Tender
 from .notify import deliver
 
 log = logging.getLogger("sikatenders.pipeline")
+
+# Sources dont les avis sont, par principe, ouverts à la concurrence internationale
+INTERNATIONAL_SOURCES = ("worldbank", "afdb", "ungm", "undp", "isdb", "afreximbank", "au")
 
 
 async def collect_source(source: Source, mode: str) -> list[RawTender]:
@@ -78,6 +82,10 @@ async def store_and_analyze(db: Session, raws: list[RawTender], analyzer=None) -
             categories=a.categories, analysis_engine=a.engine,
         )
         t.amount_usd = to_usd(t.amount, t.currency)
+        blob = f"{raw.title}\n{raw.text}"
+        t.international = international_status(blob, source_international=raw.zone == "INTERNATIONAL"
+                                               or raw.source_id.startswith(INTERNATIONAL_SOURCES))
+        t.local_partner = needs_local_partner(blob)
         db.add(t)
         new.append(t)
     db.commit()

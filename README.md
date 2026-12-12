@@ -7,6 +7,21 @@ Chaque matin, SikaTenders lit les appels d'offres publiés en Afrique, sur plus 
 
 Pour chaque PME abonnée, la plateforme ne garde que les avis qui correspondent à son métier. Elle lui envoie un **résumé** et la **check-list des pièces à fournir**, en français ou en anglais, par e-mail, WhatsApp ou Telegram. Chaque entreprise paie un abonnement mensuel par Mobile Money ou par carte.
 
+## Ouverture internationale
+
+- **Entreprises étrangères vers l'Afrique :**
+  - Une entreprise de n'importe quel pays (195 hors d'Afrique) peut s'abonner. Elle est facturée en EUR (zone euro) ou en USD, via Stripe.
+  - Chaque avis est classé « ouvert aux étrangers », « réservé aux nationaux » ou « à vérifier » (`app/engines/openness.py`).
+  - Les avis réservés aux entreprises nationales ne sont jamais envoyés à une entreprise étrangère.
+  - La check-list ajoute les démarches propres aux soumissionnaires étrangers : apostille, attestations du pays d'origine, caution confirmée par une banque locale, éligibilité selon les règles du bailleur.
+- **Mise en relation (formules Pro et Entreprise) :**
+  - Les entreprises qui le souhaitent apparaissent dans un annuaire, avec seulement leur nom, pays, secteurs et présentation.
+  - Sur chaque appel d'offres, la plateforme propose des partenaires locaux à l'entreprise étrangère, et des partenaires étrangers à la PME africaine.
+  - La demande de mise en relation part par e-mail. Les coordonnées ne sont jamais publiées. Limite : 10 demandes par jour.
+- **PME africaines vers l'international (formule Entreprise) :**
+  - Option « Afrique + monde » dans le profil.
+  - Ajoute les avis de la Banque mondiale hors d'Afrique et ceux de l'ONU.
+
 ## Architecture
 
 ```
@@ -43,7 +58,7 @@ Browser-Use et DeerFlow sont tous deux sous licence MIT et utilisés comme moteu
 
 ```bash
 python -m venv .venv && . .venv/bin/activate
-make install test        # 13 tests
+make install test        # 15 tests
 make demo run            # http://localhost:8000 — demo@sikatenders.com / demo12345
 make veille s="worldbank-africa za-etenders"
 ```
@@ -93,8 +108,13 @@ Le certificat HTTPS est obtenu et renouvelé automatiquement par Caddy.
 
 ## Formules (`app/billing.py`)
 
-| Formule | Zone franc CFA | Autres pays | Couverture |
-|---|---|---|---|
-| Essentiel | 15 000 FCFA | 25 USD (ou équivalent local) | 1 pays, e-mail |
-| Pro | 35 000 FCFA | 59 USD | 5 pays, e-mail + WhatsApp, bailleurs, analyse du dossier |
-| Entreprise | 80 000 FCFA | 135 USD | 54 pays, 10 utilisateurs, accompagnement |
+| Formule | Zone franc CFA | Zone euro | Autres pays | Couverture |
+|---|---|---|---|---|
+| Essentiel | 15 000 FCFA | 23 EUR | 25 USD (ou équivalent local) | 1 pays, e-mail |
+| Pro | 35 000 FCFA | 55 EUR | 59 USD | 5 pays, WhatsApp, bailleurs, analyse du dossier, partenaires |
+| Entreprise | 80 000 FCFA | 125 EUR | 135 USD | 54 pays + monde, partenaires, 10 utilisateurs, accompagnement |
+
+**Encaissement.** Les paiements par carte en USD et en EUR passent par le compte Stripe de la société américaine
+(OPTIMIUM NEXUS LLC). Les euros sont convertis en dollars, sauf si un solde et un compte bancaire en EUR sont activés
+dans les réglages de règlement Stripe. CinetPay et Paystack demandent en général une société enregistrée dans un pays
+qu'ils couvrent : prévoyez une entité locale ou un partenaire de paiement pour le Mobile Money.

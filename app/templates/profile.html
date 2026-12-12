@@ -17,6 +17,15 @@
     <div class="row"><label>{{ t('max_amount') }} ({{ company.currency }})</label><input name="max_amount" value="{{ '%.0f'|format(company.max_amount) if company.max_amount else '' }}"></div>
     <div class="row"><label>{{ t('language') }}</label><select name="language"><option value="fr" {% if company.language == 'fr' %}selected{% endif %}>Français</option><option value="en" {% if company.language == 'en' %}selected{% endif %}>English</option></select></div>
   </div>
+  <div class="row"><label>{{ t('scope_label') }}</label><select name="scope">
+    <option value="africa" {% if company.scope != 'africa_world' %}selected{% endif %}>{{ t('scope_africa') }}</option>
+    <option value="africa_world" {% if company.scope == 'africa_world' %}selected{% endif %}>{{ t('scope_world') }}</option></select></div>
+  <h3>{{ t('partnership_section') }}</h3>
+  <div class="row checks"><label><input type="checkbox" name="open_to_partnership" value="1" {% if company.open_to_partnership %}checked{% endif %}> {{ t('partnership_optin') }}</label></div>
+  <div class="grid g3">
+    <div class="row" style="grid-column:span 2"><label>{{ t('partnership_offer_label') }}</label><textarea name="partnership_offer" rows="3" placeholder="{{ t('partnership_offer_ph') }}">{{ company.partnership_offer }}</textarea></div>
+    <div class="row"><label>{{ t('website') }}</label><input name="website" value="{{ company.website }}" placeholder="https://"></div>
+  </div>
   <h3>{{ t('where_alerts') }}</h3>
   <div class="grid g3">
     <div class="row"><label>{{ t('email') }}</label><input name="notify_email" value="{{ company.notify_email }}"></div>

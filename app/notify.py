@@ -96,3 +96,27 @@ def deliver(company: Company, matches: list[Match]) -> dict:
             log.exception("échec %s pour %s", channel, company.name)
             out[channel] = f"erreur: {exc}"
     return out
+
+
+def send_partner_request(sender, user, target, tender, message: str) -> bool:
+    """Prévient l'entreprise contactée. Ses coordonnées ne sont jamais montrées : c'est elle qui répond."""
+    from html import escape as e
+
+    s = get_settings()
+    en = target.language == "en"
+    t = translator("en" if en else "fr")
+    subject = (f"{s.app_name}: {sender.name} would like to partner with you" if en
+               else f"{s.app_name} : {sender.name} souhaite s'associer avec vous")
+    contact = f"{e(user.full_name or '')} &lt;{e(user.email)}&gt;"
+    if sender.website.startswith(("http://", "https://")):
+        contact += f" · <a href='{e(sender.website)}'>{e(sender.website)}</a>"
+    parts = [
+        f"<p>{t('partner_mail_intro', company=e(sender.name), country=e(sender.country))}</p>",
+        f"<p><strong>{t('partner_offer')}</strong> {e(sender.partnership_offer or '—')}</p>",
+        f"<p><strong>Message :</strong> {e(message)}</p>" if message else "",
+        (f"<p><strong>{t('tender')} :</strong> <a href='{s.base_url}/app/ao/{tender.id}'>{e(tender.title)}</a></p>"
+         if tender else ""),
+        f"<p><strong>Contact :</strong> {contact}</p>",
+        f"<p style='color:#5d6b63;font-size:13px'>{t('partner_mail_footer')} {s.base_url}/app/partenaires</p>",
+    ]
+    return send_email(target.notify_email, subject, "".join(parts))

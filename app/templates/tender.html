@@ -3,7 +3,9 @@
 <section>
 <p><a href="/app">{{ t('back') }}</a></p>
 <h2>{{ tender.title }}</h2>
-<p class="meta">{{ COUNTRIES[tender.country].fr if tender.country in COUNTRIES else tender.country }} · {{ tender.zone }}{% if tender.reference %} · {{ t('ref') }} {{ tender.reference }}{% endif %}{% if tender.buyer %} · {{ tender.buyer }}{% endif %}</p>
+<p class="meta">{{ country_name(tender.country, lang) }} · {{ tender.zone }}{% if tender.reference %} · {{ t('ref') }} {{ tender.reference }}{% endif %}{% if tender.buyer %} · {{ tender.buyer }}{% endif %}</p>
+<p>{% if tender.international %}<span class="pill">{{ t('open_intl') }}</span>{% elif tender.international == false %}<span class="pill gold">{{ t('national_only') }}</span>{% else %}<span class="pill gold">{{ t('intl_unknown') }}</span>{% endif %}</p>
+{% if tender.local_partner %}<div class="alert warn">{{ t('local_partner_hint') }}</div>{% endif %}
 <div class="grid g3">
   <div class="card"><strong>{{ t('deadline_full') }}</strong><div class="price" style="font-size:24px">{{ tender.deadline.strftime('%d/%m/%Y') if tender.deadline else t('to_check') }}</div></div>
   <div class="card"><strong>{{ t('amount') }}</strong><div class="price" style="font-size:24px">{{ money(tender.amount, tender.currency) or t('not_stated') }}</div></div>
@@ -12,8 +14,25 @@
 <div class="card" style="margin-top:18px"><h3>{{ t('summary') }}</h3><p>{{ tender.summary_for(lang) }}</p>
   {% if tender.url %}<p><a class="btn ghost" href="{{ tender.url }}" target="_blank" rel="noopener">{{ t('see_original') }}</a></p>{% endif %}</div>
 <div class="card" style="margin-top:18px"><h3>{{ t('checklist') }}</h3>
-  <ol class="check">{% for item in tender.checklist_for(lang) %}<li>{{ item }}</li>{% endfor %}</ol>
+  {% if tender.country != user.company.country %}<p class="muted">{{ t('foreign_note') }}</p>{% endif %}
+  <ol class="check">{% for item in checklist %}<li>{{ item }}</li>{% endfor %}</ol>
   <p class="muted">{{ t('checklist_note') }}</p></div>
+<div class="card" style="margin-top:18px"><h3>{{ t('partners_title') }}</h3>
+  {% if sent == '1' %}<div class="alert ok">{{ t('partner_sent') }}</div>{% elif sent == '0' %}<div class="alert err">{{ t('partner_error') }}</div>{% endif %}
+  {% if plan.code == 'essentiel' %}<p class="muted">{{ t('partners_upsell') }} <a href="/app/abonnement">{{ t('choose_plan') }}</a></p>
+  {% else %}{% for p in partners %}
+    <div class="tender" style="border-top:1px solid var(--line);padding-top:12px;margin-top:12px">
+      <div><strong>{{ p.name }}</strong> <span class="meta">· {{ country_name(p.country, lang) }} · {{ t('local_label') if p.country == tender.country else t('foreign_label') }}</span>
+        <div>{% for sct in p.sectors %}<span class="pill">{{ sector_label(sct, lang) }}</span>{% endfor %}</div>
+        {% if p.partnership_offer %}<p class="muted">{{ p.partnership_offer }}</p>{% endif %}
+        <form method="post" action="/app/ao/{{ tender.id }}/partenaire">
+          <input type="hidden" name="to_company_id" value="{{ p.id }}">
+          <textarea name="message" rows="2" placeholder="{{ t('partner_msg_ph') }}"></textarea>
+          <button class="btn ghost" style="margin-top:6px">{{ t('partner_contact') }}</button>
+        </form></div>
+    </div>
+  {% else %}<p class="muted">{{ t('partners_none') }}</p>{% endfor %}{% endif %}
+</div>
 {% if match %}<form method="post" action="/app/ao/{{ tender.id }}/statut" style="margin-top:18px">
   <button class="btn" name="status" value="saved">{{ t('follow') }}</button>
   <button class="btn gold" name="status" value="applied">{{ t('i_applied') }}</button>

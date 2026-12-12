@@ -13,6 +13,14 @@ sources:
   url: https://search.worldbank.org/api/v2/procnotices
   engine: worldbank
   verified: true
+- id: worldbank-world
+  name: Banque mondiale — avis hors d'Afrique (option « marchés internationaux » des PME africaines)
+  country: XX
+  url: https://search.worldbank.org/api/v2/procnotices
+  engine: worldbank
+  verified: true
+  params:
+    _scope: world
 - id: afdb
   name: Banque africaine de développement — avis de marchés
   country: CI

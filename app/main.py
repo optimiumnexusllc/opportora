@@ -16,12 +16,14 @@ from sqlalchemy.orm import Session
 from . import billing
 from .auth import admin_user, create_token, current_user, hash_password, verify_password
 from .config import BASE_DIR, get_settings
-from .countries import COUNTRIES, REGIONS
+from .countries import COUNTRIES, REGIONS, country_name, currency_of, is_african, is_known, world
 from .db import get_db, init_db
 from .engines.analyzers import CATEGORIES
 from .engines.base import load_sources
+from .engines.openness import foreign_extras
 from .i18n import LANGS, SECTORS, sector_label, translator
-from .models import Company, Match, Payment, Run, Tender, User
+from .models import Company, Match, PartnerRequest, Payment, Run, Tender, User
+from .notify import send_partner_request
 
 log = logging.getLogger("sikatenders")
 settings = get_settings()
@@ -49,7 +51,9 @@ app = FastAPI(title=f"{settings.app_name} API", version="2.0.0", lifespan=lifesp
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 templates = Jinja2Templates(directory=BASE_DIR / "templates")
 templates.env.globals.update(settings=settings, COUNTRIES=COUNTRIES, REGIONS=REGIONS, PLANS=billing.PLANS,
-                             SECTOR_CODES=list(SECTORS), sector_label=sector_label, price_for=billing.price_for)
+                             SECTOR_CODES=list(SECTORS), sector_label=sector_label, price_for=billing.price_for,
+                             country_name=country_name, WORLD=world)
+FRENCH_SPEAKING = {"FR", "BE", "CH", "LU", "MC", "CA", "HT", "LB"}
 
 
 def detect_lang(request: Request, user: User | None = None) -> str:
@@ -100,17 +104,19 @@ class SignupIn(BaseModel):
 
 
 def _signup(db: Session, data: SignupIn) -> User:
-    if data.country not in COUNTRIES:
+    if not is_known(data.country):
         raise HTTPException(400, "Pays inconnu / unknown country")
     if len(data.password) < 8:
         raise HTTPException(400, "Mot de passe : 8 caractères minimum / password: 8 characters minimum")
     if db.scalar(select(User).where(User.email == data.email.lower())):
         raise HTTPException(409, "Un compte existe déjà avec cet e-mail / account already exists")
-    lang = data.language if data.language in LANGS else ("en" if COUNTRIES[data.country].lang == "en" else "fr")
+    african = is_african(data.country)
+    default_lang = (COUNTRIES[data.country].lang if african else ("fr" if data.country in FRENCH_SPEAKING else "en"))
+    lang = data.language if data.language in LANGS else ("fr" if default_lang == "fr" else "en")
+    targets = [c for c in data.target_countries if c in COUNTRIES] or ([data.country] if african else [])
     company = Company(
-        name=data.company_name, country=data.country, currency=COUNTRIES[data.country].currency, language=lang,
-        sectors=[s for s in data.sectors if s in CATEGORIES], keywords=data.keywords,
-        target_countries=[c for c in data.target_countries if c in COUNTRIES] or [data.country],
+        name=data.company_name, country=data.country, currency=currency_of(data.country), language=lang,
+        sectors=[s for s in data.sectors if s in CATEGORIES], keywords=data.keywords, target_countries=targets,
         notify_email=data.email.lower(),
     )
     db.add(company)
@@ -146,7 +152,7 @@ def api_login(data: LoginIn, db: Session = Depends(get_db)):
 
 PROFILE_FIELDS = ("id", "name", "country", "currency", "language", "sectors", "keywords", "excluded_keywords",
                   "target_countries", "min_amount", "max_amount", "notify_email", "notify_whatsapp",
-                  "notify_telegram_chat")
+                  "notify_telegram_chat", "scope", "open_to_partnership", "partnership_offer", "website", "is_foreign")
 
 
 class ProfileIn(BaseModel):
@@ -157,15 +163,25 @@ class ProfileIn(BaseModel):
     min_amount: float | None = None
     max_amount: float | None = None
     language: str | None = None
+    scope: str | None = None
+    open_to_partnership: bool | None = None
+    partnership_offer: str | None = None
+    website: str | None = None
     notify_email: str | None = None
     notify_whatsapp: str | None = None
     notify_telegram_chat: str | None = None
 
 
-def _check_plan_limits(company: Company, countries: list[str]) -> None:
-    plan = billing.PLANS.get(company.subscription.plan if company.subscription else "essentiel")
-    if plan and plan.max_countries and len(countries) > plan.max_countries:
+def _plan(company: Company) -> billing.Plan:
+    return billing.PLANS.get(company.subscription.plan if company.subscription else "essentiel", billing.PLANS["essentiel"])
+
+
+def _check_plan_limits(company: Company, countries: list[str], scope: str | None = None) -> None:
+    plan = _plan(company)
+    if plan.max_countries and len(countries) > plan.max_countries:
         raise HTTPException(402, f"Formule {plan.name} : {plan.max_countries} pays au maximum / max countries")
+    if scope == "africa_world" and plan.code != "entreprise":
+        raise HTTPException(402, "Les marchés hors d'Afrique sont inclus dans la formule Entreprise / Enterprise plan only")
 
 
 @app.get("/api/me")
@@ -189,6 +205,11 @@ def api_profile(data: ProfileIn, user: User = Depends(current_user), db: Session
         _check_plan_limits(c, patch["target_countries"])
     if "language" in patch and patch["language"] not in LANGS:
         patch.pop("language")
+    if "scope" in patch:
+        if patch["scope"] not in ("africa", "africa_world"):
+            patch.pop("scope")
+        else:
+            _check_plan_limits(c, patch.get("target_countries", c.target_countries), patch["scope"])
     for k, v in patch.items():
         setattr(c, k, v)
     db.commit()
@@ -197,10 +218,18 @@ def api_profile(data: ProfileIn, user: User = Depends(current_user), db: Session
 
 # -------------------------------------------------------- Appels d'offres ---
 
-def _tender_dict(t: Tender, lang: str, m: Match | None = None) -> dict:
+def checklist_for_company(t: Tender, company: Company) -> list[str]:
+    items = list(t.checklist_for(company.language))
+    if t.country != company.country:  # candidature depuis l'étranger
+        items += [x for x in foreign_extras(company.language, t.local_partner) if x not in items]
+    return items
+
+
+def _tender_dict(t: Tender, lang: str, m: Match | None = None, company: Company | None = None) -> dict:
     d = {k: getattr(t, k) for k in ("id", "title", "reference", "buyer", "country", "zone", "url", "published_at",
-                                    "deadline", "amount", "currency", "categories", "analysis_engine")}
-    d |= {"summary": t.summary_for(lang), "checklist": t.checklist_for(lang)}
+                                    "deadline", "amount", "currency", "categories", "analysis_engine", "international",
+                                    "local_partner")}
+    d |= {"summary": t.summary_for(lang), "checklist": checklist_for_company(t, company) if company else t.checklist_for(lang)}
     if m:
         d |= {"score": m.score, "reasons": m.reasons, "status": m.status, "match_id": m.id}
     return d
@@ -211,7 +240,7 @@ def api_matches(status: str | None = None, user: User = Depends(current_user), d
     q = select(Match).where(Match.company_id == user.company_id).order_by(Match.id.desc()).limit(200)
     if status:
         q = q.where(Match.status == status)
-    return [_tender_dict(m.tender, user.company.language, m) for m in db.scalars(q)]
+    return [_tender_dict(m.tender, user.company.language, m, user.company) for m in db.scalars(q)]
 
 
 @app.patch("/api/matches/{match_id}")
@@ -230,7 +259,79 @@ def api_tender(tender_id: int, user: User = Depends(current_user), db: Session =
     t = db.get(Tender, tender_id)
     if not t or (not m and not user.is_admin):
         raise HTTPException(404)
-    return _tender_dict(t, user.company.language, m)
+    return _tender_dict(t, user.company.language, m, user.company)
+
+
+# ------------------------------------------------- Partenaires (mise en relation) ---
+
+MAX_REQUESTS_PER_DAY = 10
+
+
+def partners_for(db: Session, company: Company, tender: Tender, limit: int = 6) -> list[Company]:
+    """Entreprises volontaires (annuaire opt-in) utiles pour ce marché : même secteur, de préférence
+    établies dans le pays du marché (partenaire local) ou, pour une PME africaine, à l'étranger (expertise)."""
+    if _plan(company).code == "essentiel":
+        return []
+    candidates = db.scalars(select(Company).where(Company.open_to_partnership.is_(True), Company.id != company.id)).all()
+    wanted = set(tender.categories or []) | set(company.sectors or [])
+
+    def rank(c: Company) -> tuple:
+        overlap = len(wanted & set(c.sectors or []))
+        local = c.country == tender.country
+        complement = c.is_foreign != company.is_foreign  # un étranger cherche un local et inversement
+        return (local, complement, overlap)
+
+    scored = [c for c in candidates if wanted & set(c.sectors or []) and (c.country == tender.country or c.is_foreign != company.is_foreign)]
+    return sorted(scored, key=rank, reverse=True)[:limit]
+
+
+class PartnerRequestIn(BaseModel):
+    to_company_id: int
+    tender_id: int | None = None
+    message: str = ""
+
+
+def _request_partner(db: Session, user: User, data: PartnerRequestIn) -> PartnerRequest:
+    target = db.get(Company, data.to_company_id)
+    if not target or not target.open_to_partnership or target.id == user.company_id:
+        raise HTTPException(404, "Partenaire introuvable / partner not found")
+    if _plan(user.company).code == "essentiel":
+        raise HTTPException(402, "Mise en relation incluse à partir de la formule Pro / Pro plan and above")
+    since = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    sent_today = db.scalar(select(func.count(PartnerRequest.id)).where(
+        PartnerRequest.from_company_id == user.company_id, PartnerRequest.created_at >= since))
+    if sent_today >= MAX_REQUESTS_PER_DAY:
+        raise HTTPException(429, "Limite quotidienne de demandes atteinte / daily limit reached")
+    exists = db.scalar(select(PartnerRequest).where(PartnerRequest.from_company_id == user.company_id,
+                                                    PartnerRequest.to_company_id == target.id,
+                                                    PartnerRequest.tender_id == data.tender_id))
+    if exists:
+        return exists
+    req = PartnerRequest(from_company_id=user.company_id, to_company_id=target.id, tender_id=data.tender_id,
+                         message=data.message.strip()[:2000])
+    db.add(req)
+    db.commit()
+    tender = db.get(Tender, data.tender_id) if data.tender_id else None
+    try:
+        send_partner_request(user.company, user, target, tender, req.message)
+    except Exception:  # noqa: BLE001 - la demande reste enregistrée et visible dans l'espace du destinataire
+        log.exception("envoi de la demande de partenariat %s", req.id)
+    return req
+
+
+@app.get("/api/partners")
+def api_partners(tender_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    tender = db.get(Tender, tender_id)
+    if not tender:
+        raise HTTPException(404)
+    return [{"id": c.id, "name": c.name, "country": c.country, "sectors": c.sectors, "offer": c.partnership_offer,
+             "website": c.website} for c in partners_for(db, user.company, tender)]
+
+
+@app.post("/api/partners/request")
+def api_partner_request(data: PartnerRequestIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    req = _request_partner(db, user, data)
+    return {"id": req.id, "status": req.status}
 
 
 # ------------------------------------------------------------ Facturation ---
@@ -239,7 +340,7 @@ def api_tender(tender_id: int, user: User = Depends(current_user), db: Session =
 def api_plans(country: str = "CI"):
     out = []
     for p in billing.PLANS.values():
-        amount, cur = billing.price_for(p, country if country in COUNTRIES else "CI")
+        amount, cur = billing.price_for(p, country if is_known(country) else "CI")
         out.append({"code": p.code, "name": p.name, "amount": amount, "currency": cur, "features": p.features,
                     "features_en": p.features_en, "max_countries": p.max_countries})
     return out
@@ -429,7 +530,34 @@ def web_tender(tender_id: int, request: Request, db: Session = Depends(get_db)):
     tender = db.get(Tender, tender_id)
     if not tender or (not m and not user.is_admin):
         raise HTTPException(404)
-    return page(request, "tender.html", user, tender=tender, match=m)
+    return page(request, "tender.html", user, tender=tender, match=m, checklist=checklist_for_company(tender, user.company),
+                partners=partners_for(db, user.company, tender), sent=request.query_params.get("sent"),
+                plan=_plan(user.company))
+
+
+@app.post("/app/ao/{tender_id}/partenaire")
+def web_partner_request(tender_id: int, request: Request, to_company_id: int = Form(...), message: str = Form(""),
+                        db: Session = Depends(get_db)):
+    user = _web_user(request, db)
+    if not user:
+        return RedirectResponse("/connexion", status_code=303)
+    try:
+        _request_partner(db, user, PartnerRequestIn(to_company_id=to_company_id, tender_id=tender_id, message=message))
+    except HTTPException as exc:
+        return RedirectResponse(f"/app/ao/{tender_id}?sent=0&e={exc.status_code}", status_code=303)
+    return RedirectResponse(f"/app/ao/{tender_id}?sent=1", status_code=303)
+
+
+@app.get("/app/partenaires", response_class=HTMLResponse)
+def web_partners(request: Request, db: Session = Depends(get_db)):
+    user = _web_user(request, db)
+    if not user:
+        return RedirectResponse("/connexion", status_code=303)
+    received = db.scalars(select(PartnerRequest).where(PartnerRequest.to_company_id == user.company_id)
+                          .order_by(PartnerRequest.id.desc()).limit(100)).all()
+    sent = db.scalars(select(PartnerRequest).where(PartnerRequest.from_company_id == user.company_id)
+                      .order_by(PartnerRequest.id.desc()).limit(100)).all()
+    return page(request, "partners.html", user, company=user.company, received=received, sent=sent)
 
 
 @app.post("/app/ao/{tender_id}/statut")
@@ -454,15 +582,18 @@ def web_profile_form(request: Request, db: Session = Depends(get_db), saved: boo
 @app.post("/app/profil")
 def web_profile(request: Request, sectors: list[str] = Form([]), target_countries: list[str] = Form([]),
                 keywords: str = Form(""), excluded_keywords: str = Form(""), min_amount: str = Form(""),
-                max_amount: str = Form(""), language: str = Form("fr"), notify_email: str = Form(""),
+                max_amount: str = Form(""), language: str = Form("fr"), scope: str = Form("africa"),
+                open_to_partnership: str = Form(""), partnership_offer: str = Form(""), website: str = Form(""),
+                notify_email: str = Form(""),
                 notify_whatsapp: str = Form(""), notify_telegram_chat: str = Form(""), db: Session = Depends(get_db)):
     user = _web_user(request, db)
     if not user:
         return RedirectResponse("/connexion", status_code=303)
     c = db.get(Company, user.company_id)
     countries = [x for x in target_countries if x in COUNTRIES]
+    scope = scope if scope in ("africa", "africa_world") else "africa"
     try:
-        _check_plan_limits(c, countries)
+        _check_plan_limits(c, countries, scope)
     except HTTPException as exc:
         return RedirectResponse(f"/app/profil?error={exc.detail}", status_code=303)
     c.sectors = [s for s in sectors if s in CATEGORIES]
@@ -471,6 +602,9 @@ def web_profile(request: Request, sectors: list[str] = Form([]), target_countrie
     c.min_amount = float(min_amount.replace(" ", "")) if min_amount.strip() else None
     c.max_amount = float(max_amount.replace(" ", "")) if max_amount.strip() else None
     c.language = language if language in LANGS else c.language
+    c.scope = scope
+    c.open_to_partnership = bool(open_to_partnership)
+    c.partnership_offer, c.website = partnership_offer.strip()[:2000], website.strip()[:300]
     c.notify_email, c.notify_whatsapp, c.notify_telegram_chat = notify_email, notify_whatsapp, notify_telegram_chat
     db.commit()
     return RedirectResponse("/app/profil?saved=1", status_code=303)

@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 
 import httpx
 
-from ..countries import COUNTRIES, code_from_name, zone_of
+from ..countries import COUNTRIES, code_from_name, world_code_from_name, zone_of
 from .base import RawTender, Source
 from .collector_http import HEADERS
 
@@ -47,8 +47,9 @@ class WorldBankCollector:
 
     async def collect(self, source: Source) -> list[RawTender]:
         since = (datetime.now(UTC) - timedelta(days=self.days_back)).strftime("%Y-%m-%d")
-        params = {"format": "json", "rows": self.rows, "os": 0, "srt": "submission_date",
-                  "order": "desc", "strdate": since, "apilang": "en", **source.params}
+        world_scope = source.params.get("_scope") == "world"  # avis hors d'Afrique (pour les PME africaines)
+        params = {"format": "json", "rows": self.rows, "os": 0, "srt": "submission_date", "order": "desc",
+                  "strdate": since, "apilang": "en", **{k: v for k, v in source.params.items() if not k.startswith("_")}}
         client = self._client or httpx.AsyncClient()
         try:
             r = await client.get(source.url, params=params, headers=HEADERS, timeout=60)
@@ -62,8 +63,13 @@ class WorldBankCollector:
             notices = list(notices.values())
         out = []
         for n in notices:
-            code = code_from_name(_first(n, "project_ctry_name", "countryshortname", "country"))
-            if code not in COUNTRIES:  # on ne garde que l'Afrique
+            cname = _first(n, "project_ctry_name", "countryshortname", "country")
+            code = code_from_name(cname)
+            if world_scope:  # seulement les pays hors d'Afrique (l'Afrique a sa propre source)
+                if code in COUNTRIES:
+                    continue
+                code = world_code_from_name(cname) or "XX"
+            elif code not in COUNTRIES:
                 continue
             ntype = _first(n, "notice_type")
             if ntype and not any(t.lower() in ntype.lower() for t in self.NOTICE_TYPES):
