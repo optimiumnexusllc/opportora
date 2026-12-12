@@ -117,6 +117,27 @@
       <p class="muted small" style="margin:12px 0 0">{{ t('reminder_note') }}</p>
     </div>
     {% endif %}
+    {% if bond and bond.need.source != 'aucune' or bond and bond.requests %}
+    <div class="aside-card" id="caution">
+      <h2>{{ t('bond_title') }}</h2>
+      {% if bond.need.amount %}
+        <div class="big" style="font-size:24px">{{ money(bond.need.amount, bond.need.currency) }}</div>
+        <p class="small muted">{% if bond.need.source == 'estimation' %}{{ t('bond_estimated') }}{% elif bond.need.pct %}{{ t('bond_pct', pct=bond.need.pct) }}{% else %}{{ t('bond_from_file') }}{% endif %} {{ t('bond_validity', n=bond.need.validity_days) }}</p>
+      {% endif %}
+      {% for r in bond.requests %}<p class="small"><span class="tag">{{ t('bond_st_' ~ r.status) }}</span> {{ r.provider.name }}</p>{% endfor %}
+      {% if bond.offers and not bond.requests %}
+        {% for p, fee in bond.offers %}
+        <form method="post" action="/app/ao/{{ tender.id }}/caution" class="partner">{{ csrf_field() }}
+          <input type="hidden" name="provider_id" value="{{ p.id }}"><input type="hidden" name="amount" value="{{ '%.0f'|format(bond.need.amount) }}">
+          <input type="hidden" name="currency" value="{{ bond.need.currency }}"><input type="hidden" name="validity_days" value="{{ bond.need.validity_days }}">
+          <p class="small" style="margin:0 0 6px"><strong>{{ p.name }}</strong><br>{{ t('bond_fee_est', fee=money(fee, bond.need.currency)) }} — {{ t('bond_days', n=p.processing_days) }}</p>
+          <button class="btn secondary small">{{ t('bond_ask') }}</button>
+        </form>
+        {% endfor %}
+      {% elif not bond.offers and bond.need.amount and not bond.requests %}<p class="small muted">{{ t('bond_no_provider') }}</p>{% endif %}
+      <p class="small" style="margin:10px 0 0"><a href="/app/cautions">{{ t('nav_bonds') }}</a></p>
+    </div>
+    {% endif %}
     {% if bench %}
     <div class="aside-card">
       <h2>{{ t('bench_title') }}</h2>

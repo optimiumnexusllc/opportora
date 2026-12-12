@@ -278,3 +278,31 @@ def send_plan_alert(company: Company, matches: list) -> bool:
             f"<p><a href='{bv.base_url}/app/prevus'>{t('nav_plans')}</a></p>")
     text = t("plans_mail_intro", n=len(matches)) + "\n" + "\n".join(f"- {m.plan.title[:120]}" for m in matches[:15])
     return send_email(company.notify_email, subject, _layout(bv, lang, subject, body), bv, text)
+
+
+def send_bond_request(req, token: str) -> bool:
+    """Demande de cotation envoyée au partenaire (banque, assureur) avec un lien de réponse sécurisé."""
+    company, tender, p = req.company, req.tender, req.provider
+    bv = _brand(company)
+    link = f"{bv.base_url}/caution/{token}"
+    subject = f"{bv.name} : demande de caution de soumission — {company.name}"
+    amount = f"{req.amount:,.0f}".replace(",", " ")
+    body = (f"<p>Bonjour,</p><p><strong>{e(company.name)}</strong> sollicite une caution de soumission auprès de "
+            f"{e(p.name)}.</p><ul><li>Montant : <strong>{amount} {e(req.currency)}</strong></li>"
+            f"<li>Durée de validité : {req.validity_days} jours</li><li>Appel d'offres : {e(tender.title[:200])}"
+            f"{' (' + e(tender.reference) + ')' if tender.reference else ''}</li><li>Acheteur : {e(tender.buyer or '—')}</li></ul>"
+            f"{'<p>Message : ' + e(req.message) + '</p>' if req.message else ''}"
+            f"<p><a href='{link}'>Répondre à la demande</a> (lien personnel, valable 30 jours).</p>")
+    return send_email(p.contact_email, subject, _layout(bv, "fr", subject, body), bv,
+                      f"{company.name} sollicite une caution de soumission de {amount} {req.currency}. Répondre : {link}")
+
+
+def send_bond_update(req) -> bool:
+    """Prévient l'entreprise qu'un partenaire a répondu."""
+    company = req.company
+    bv = _brand(company)
+    lang = bv.lang_ok(company.language or "fr")
+    t = translator(lang)
+    subject = t("bond_mail_subject", app=bv.name, provider=req.provider.name)
+    body = f"<p>{t('bond_mail_' + req.status, provider=e(req.provider.name))}</p><p><a href='{bv.base_url}/app/cautions'>{t('nav_bonds')}</a></p>"
+    return send_email(company.notify_email, subject, _layout(bv, lang, subject, body), bv)

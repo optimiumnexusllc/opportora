@@ -936,9 +936,12 @@ def web_tender(tender_id: int, request: Request, db: Session = Depends(get_db)):
     from . import awards
 
     bench = awards.benchmark(db, tender) if _plan(user.company).code != "essentiel" else None
+    from .web_bonds import bond_context
+
+    bond = bond_context(db, user.company, tender, verdict.requirements) if verdict else None
     db.commit()  # critères de l'avis mis en cache
     return page(request, "tender.html", user, tender=tender, match=m, checklist=checklist, statuses=statuses,
-                verdict=verdict, dossier=dossier, criterion_text=gonogo.criterion_text, bench=bench,
+                verdict=verdict, dossier=dossier, criterion_text=gonogo.criterion_text, bench=bench, bond=bond,
                 dossier_error=request.query_params.get("dossier") == "erreur",
                 auto_ready=vault.ready_indexes(statuses), kind_label=vault.kind_label,
                 partners=partners_for(db, user.company, tender), sent=request.query_params.get("sent"),
@@ -1181,6 +1184,7 @@ app.include_router(gonogo_api)
 
 from .web_awards import api as awards_api  # noqa: E402
 from .web_awards import router as awards_router  # noqa: E402
+from .web_bonds import router as bonds_router  # noqa: E402
 from .web_plans import api as plans_api  # noqa: E402
 from .web_plans import router as plans_router  # noqa: E402
 from .whatsapp_bot import router as whatsapp_router  # noqa: E402
@@ -1190,6 +1194,7 @@ app.include_router(plans_router)
 app.include_router(plans_api)
 app.include_router(awards_router)
 app.include_router(awards_api)
+app.include_router(bonds_router)
 
 
 @app.post("/app/securite/supprimer-compte", dependencies=CSRF)
@@ -1212,9 +1217,9 @@ def web_delete_account(request: Request, password: str = Form(...), confirm: str
 
 def company_data_models() -> list:
     """Tables dont chaque ligne appartient à une entreprise et disparaît avec elle."""
-    from .models import CompanyDocument, PlanMatch, TenderDossier, WaMessage
+    from .models import BondRequest, CompanyDocument, PlanMatch, TenderDossier, WaMessage
 
-    return [CompanyDocument, TenderDossier, WaMessage, PlanMatch]
+    return [CompanyDocument, TenderDossier, WaMessage, PlanMatch, BondRequest]
 
 
 def delete_user_account(db: Session, user: User, request: Request | None = None) -> None:

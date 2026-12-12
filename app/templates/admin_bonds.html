@@ -1,0 +1,48 @@
+{% extends "layout_app.html" %}{% from "_macros.html" import csrf_field with context %}
+{% block title %}Cautions — Administration{% endblock %}
+{% block content %}
+<header class="page-head"><div><h1>Cautions de soumission</h1><p>Banques, assureurs et garants partenaires ; demandes de cotation ; commissions d’apport.</p></div></header>
+<div class="kpis">
+  <div><span>Partenaires actifs</span><b>{{ providers|selectattr('active')|list|length }}</b></div>
+  <div><span>Demandes</span><b>{{ reqs|length }}</b></div>
+  {% for cur, total in commission %}<div><span>Commissions acquises ({{ cur }})</span><b>{{ "{:,.0f}".format(total or 0).replace(",", " ") }}</b></div>{% endfor %}
+</div>
+<div class="cols">
+  <section class="stack">
+    <h2 style="font-size:18px">Partenaires</h2>
+    <div class="table-wrap"><table><thead><tr><th>Partenaire</th><th>Pays</th><th class="num">Taux</th><th class="num">Commission</th><th></th></tr></thead><tbody>
+    {% for p in providers %}<tr><td><strong>{{ p.name }}</strong> <span class="tag plain">{{ p.kind }}</span>{% if p.brand_id %} <span class="tag">marque {{ p.brand_id }}</span>{% endif %}<br><span class="muted small">{{ p.contact_email }}</span></td>
+      <td class="small">{{ p.countries|join(', ') or 'tous' }}</td><td class="num">{{ '%g'|format(p.fee_pct) }} %</td><td class="num">{{ '%g'|format(p.commission_pct) }} %</td>
+      <td><form method="post" action="/admin/cautions/partenaires/{{ p.id }}">{{ csrf_field() }}<button class="btn quiet small">{{ 'Désactiver' if p.active else 'Réactiver' }}</button></form></td></tr>
+    {% else %}<tr><td colspan="5" class="muted">Aucun partenaire.</td></tr>{% endfor %}</tbody></table></div>
+    <h2 style="font-size:18px">Dernières demandes</h2>
+    <div class="table-wrap"><table><thead><tr><th>Entreprise</th><th>Partenaire</th><th class="num">Montant</th><th>État</th><th class="num">Commission</th></tr></thead><tbody>
+    {% for r in reqs %}<tr><td>{{ r.company.name }}<br><span class="muted small">{{ r.created_at.strftime('%d/%m/%Y') }}</span></td><td>{{ r.provider.name }}</td><td class="num">{{ money(r.amount, r.currency) }}</td><td>{{ r.status }}</td><td class="num">{{ money(r.commission_amount, r.currency) if r.commission_amount else '—' }}</td></tr>
+    {% else %}<tr><td colspan="5" class="muted">Aucune demande.</td></tr>{% endfor %}</tbody></table></div>
+  </section>
+  <aside class="aside-card">
+    <h2>Ajouter un partenaire</h2>
+    <form method="post" action="/admin/cautions/partenaires">{{ csrf_field() }}
+      <div class="field"><label for="pname">Nom</label><input id="pname" name="name" required></div>
+      <div class="field"><label for="pkind">Type</label><select id="pkind" name="kind"><option value="banque">Banque</option><option value="assurance">Assurance</option><option value="microfinance">Microfinance</option><option value="garant">Fonds de garantie</option></select></div>
+      <div class="field"><label for="pmail">E-mail des demandes</label><input id="pmail" type="email" name="contact_email" required></div>
+      <div class="field"><label for="pphone">Téléphone</label><input id="pphone" name="contact_phone"></div>
+      <div class="field"><label for="pcountries">Pays couverts<span class="hint">Aucun : tous les pays.</span></label><select id="pcountries" name="countries" multiple size="6">{% for c in countries.values()|sort(attribute='fr') %}<option value="{{ c.code }}">{{ c.fr }}</option>{% endfor %}</select></div>
+      <div class="field-row">
+        <div class="field"><label for="pfee">Taux annuel (%)</label><input id="pfee" name="fee_pct" value="1"></div>
+        <div class="field"><label for="pminfee">Frais minimum (USD)</label><input id="pminfee" name="min_fee_usd" value="0"></div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label for="pmin">Montant min. (USD)</label><input id="pmin" name="min_amount_usd"></div>
+        <div class="field"><label for="pmax">Montant max. (USD)</label><input id="pmax" name="max_amount_usd"></div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label for="pdays">Délai (jours)</label><input id="pdays" name="processing_days" value="3"></div>
+        <div class="field"><label for="pcom">Commission (%)</label><input id="pcom" name="commission_pct" value="0"></div>
+      </div>
+      <div class="field"><label for="pbrand">Réservé à une marque</label><select id="pbrand" name="brand_id"><option value="">Toutes les marques</option>{% for b in brands %}<option value="{{ b.id }}">{{ b.name }}</option>{% endfor %}</select></div>
+      <button class="btn wide">Ajouter</button>
+    </form>
+  </aside>
+</div>
+{% endblock %}

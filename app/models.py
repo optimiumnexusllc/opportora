@@ -422,3 +422,50 @@ class Award(Base):
     categories: Mapped[list] = mapped_column(JSON, default=list)
     url: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class BondProvider(Base):
+    """Banque, assureur ou garant partenaire qui émet des cautions de soumission."""
+
+    __tablename__ = "bond_providers"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    kind: Mapped[str] = mapped_column(String(20), default="banque")  # banque | assurance | microfinance | garant
+    countries: Mapped[list] = mapped_column(JSON, default=list)
+    contact_email: Mapped[str] = mapped_column(String(200))
+    contact_phone: Mapped[str] = mapped_column(String(40), default="")
+    min_amount_usd: Mapped[float | None] = mapped_column(Float, nullable=True)
+    max_amount_usd: Mapped[float | None] = mapped_column(Float, nullable=True)
+    fee_pct: Mapped[float] = mapped_column(Float, default=1.0)  # commission annuelle indicative (% du montant)
+    min_fee_usd: Mapped[float] = mapped_column(Float, default=0)
+    processing_days: Mapped[int] = mapped_column(Integer, default=3)
+    commission_pct: Mapped[float] = mapped_column(Float, default=0)  # part de la plateforme sur les frais
+    brand_id: Mapped[int | None] = mapped_column(ForeignKey("brands.id", ondelete="CASCADE"), nullable=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    notes: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class BondRequest(Base):
+    """Demande de cotation d'une caution de soumission, suivie jusqu'à l'émission."""
+
+    __tablename__ = "bond_requests"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), index=True)
+    tender_id: Mapped[int] = mapped_column(ForeignKey("tenders.id", ondelete="CASCADE"), index=True)
+    provider_id: Mapped[int] = mapped_column(ForeignKey("bond_providers.id", ondelete="CASCADE"), index=True)
+    amount: Mapped[float] = mapped_column(Float)
+    currency: Mapped[str] = mapped_column(String(3))
+    validity_days: Mapped[int] = mapped_column(Integer, default=120)
+    status: Mapped[str] = mapped_column(String(20), default="envoyee")  # envoyee|cotee|acceptee|emise|refusee|annulee
+    message: Mapped[str] = mapped_column(Text, default="")
+    quote_fee: Mapped[float | None] = mapped_column(Float, nullable=True)
+    quote_conditions: Mapped[str] = mapped_column(Text, default="")
+    commission_amount: Mapped[float | None] = mapped_column(Float, nullable=True)
+    token_hash: Mapped[str] = mapped_column(String(64), index=True)
+    token_expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    provider: Mapped[BondProvider] = relationship()
+    tender: Mapped[Tender] = relationship()
+    company: Mapped[Company] = relationship()

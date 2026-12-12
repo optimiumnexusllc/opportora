@@ -1,0 +1,24 @@
+{% extends "layout_app.html" %}
+{% from "_macros.html" import csrf_field with context %}
+{% block title %}{{ t('nav_bonds') }} — {{ brand.name }}{% endblock %}
+{% block content %}
+<header class="page-head"><div><h1>{{ t('nav_bonds') }}</h1><p>{{ t('bonds_sub') }}</p></div></header>
+{% if saved %}<div class="notice" role="status"><p>{{ t('bonds_saved') }}</p></div>{% endif %}
+{% if rows %}
+<div class="table-wrap"><table><thead><tr><th>{{ t('tender') }}</th><th>{{ t('bond_provider') }}</th><th class="num">{{ t('amount') }}</th><th>{{ t('status') }}</th><th class="num">{{ t('bond_fee') }}</th><th></th></tr></thead><tbody>
+{% for r in rows %}<tr>
+  <td><a href="/app/ao/{{ r.tender_id }}">{{ r.tender.title|truncate(70) }}</a><br><span class="muted small">{{ r.created_at.strftime('%d/%m/%Y') }} — {{ t('bond_validity', n=r.validity_days) }}</span></td>
+  <td>{{ r.provider.name }}<br><span class="muted small">{{ r.provider.contact_email }}</span></td>
+  <td class="num">{{ money(r.amount, r.currency) }}</td>
+  <td><span class="tag {{ 'gold' if r.status == 'cotee' else 'red' if r.status in ('refusee', 'annulee') else '' }}">{{ t('bond_st_' ~ r.status) }}</span>{% if r.quote_conditions %}<br><span class="small muted">{{ r.quote_conditions|truncate(120) }}</span>{% endif %}</td>
+  <td class="num">{{ money(r.quote_fee, r.currency) if r.quote_fee is not none else '—' }}</td>
+  <td><form method="post" action="/app/cautions/{{ r.id }}" class="actions">{{ csrf_field() }}
+    {% if r.status == 'cotee' %}<button class="btn small" name="action" value="accept">{{ t('bond_accept') }}</button>{% endif %}
+    {% if r.status in ('envoyee', 'cotee', 'acceptee') %}<button class="btn quiet small" name="action" value="cancel">{{ t('bond_cancel') }}</button>{% endif %}
+  </form></td>
+</tr>{% endfor %}</tbody></table></div>
+{% else %}
+<div class="empty"><h2>{{ t('bonds_empty_t') }}</h2><p>{{ t('bonds_empty') }}</p></div>
+{% endif %}
+<p class="muted small" style="margin-top:16px">{{ t('bonds_note') }}</p>
+{% endblock %}

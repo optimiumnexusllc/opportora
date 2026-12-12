@@ -1,0 +1,38 @@
+{% extends "layout_public.html" %}
+{% from "_macros.html" import csrf_field with context %}
+{% block title %}Demande de caution de soumission — {{ brand.name }}{% endblock %}
+{% block page_class %}reading{% endblock %}
+{% block content %}
+<div class="auth">
+  <h1>Demande de caution de soumission</h1>
+  {% if done %}<div class="notice" role="status"><p>Votre réponse a été transmise à l’entreprise.</p></div>{% endif %}
+  <dl class="facts">
+    <div><dt>Entreprise</dt><dd>{{ req.company.name }}</dd></div>
+    <div><dt>Pays du siège</dt><dd>{{ country_name(req.company.country, 'fr') }}</dd></div>
+    <div><dt>Montant</dt><dd>{{ money(req.amount, req.currency) }}</dd></div>
+    <div><dt>Validité</dt><dd>{{ req.validity_days }} jours</dd></div>
+  </dl>
+  <p><strong>Appel d’offres :</strong> {{ req.tender.title }}{% if req.tender.reference %} ({{ req.tender.reference }}){% endif %}<br>
+  <strong>Acheteur :</strong> {{ req.tender.buyer or '—' }} — {{ country_name(req.tender.country, 'fr') }}{% if req.tender.deadline %}<br>
+  <strong>Date limite de dépôt :</strong> {{ req.tender.deadline.strftime('%d/%m/%Y') }}{% endif %}</p>
+  {% if req.message %}<p><strong>Message :</strong> {{ req.message }}</p>{% endif %}
+  <p><strong>Contact :</strong> <a href="mailto:{{ req.company.notify_email }}">{{ req.company.notify_email }}</a></p>
+  <p>État : <span class="tag">{{ t('bond_st_' ~ req.status) }}</span></p>
+  {% if req.status in ('envoyee', 'cotee') %}
+  <form method="post" class="panel" style="margin-top:16px">{{ csrf_field() }}
+    <h2 style="font-size:18px">Proposer une cotation</h2>
+    <div class="field-row">
+      <div class="field"><label for="fee">Frais ({{ req.currency }})</label><input id="fee" name="fee" inputmode="decimal" required class="num"></div>
+    </div>
+    <div class="field"><label for="conditions">Conditions<span class="hint">Pièces à fournir, dépôt de garantie, délai d’émission…</span></label><textarea id="conditions" name="conditions" maxlength="2000"></textarea></div>
+    <div class="actions"><button class="btn" name="action" value="quote">Envoyer la cotation</button><button class="btn quiet" name="action" value="decline" formnovalidate>Décliner la demande</button></div>
+  </form>
+  {% elif req.status == 'acceptee' %}
+  <form method="post" class="panel" style="margin-top:16px">{{ csrf_field() }}
+    <p>L’entreprise a accepté votre cotation de {{ money(req.quote_fee, req.currency) }}. Indiquez-nous quand la caution est émise.</p>
+    <button class="btn" name="action" value="issued">La caution est émise</button>
+  </form>
+  {% endif %}
+  <p class="muted small" style="margin-top:16px">Ce lien est personnel et expire le {{ req.token_expires_at.strftime('%d/%m/%Y') }}.</p>
+</div>
+{% endblock %}
