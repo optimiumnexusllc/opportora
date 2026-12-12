@@ -900,7 +900,12 @@ def web_tender(tender_id: int, request: Request, db: Session = Depends(get_db)):
     tender = db.get(Tender, tender_id)
     if not tender or (not m and not user.is_admin):
         raise HTTPException(404)
-    return page(request, "tender.html", user, tender=tender, match=m, checklist=checklist_for_company(tender, user.company),
+    from . import vault
+
+    checklist = checklist_for_company(tender, user.company)
+    statuses = vault.checklist_status(vault.documents(db, user.company_id), checklist, tender.deadline)
+    return page(request, "tender.html", user, tender=tender, match=m, checklist=checklist, statuses=statuses,
+                auto_ready=vault.ready_indexes(statuses), kind_label=vault.kind_label,
                 partners=partners_for(db, user.company, tender), sent=request.query_params.get("sent"),
                 plan=_plan(user.company))
 
@@ -947,8 +952,11 @@ def web_checklist_toggle(tender_id: int, request: Request, item: int = Form(...)
         m.status = "saved"  # préparer le dossier, c'est suivre le marché
     db.commit()
     if request.headers.get("x-requested-with") == "fetch":
-        total = len(checklist_for_company(m.tender, user.company))
-        return {"done": len(items), "total": total}
+        from . import vault
+
+        checklist = checklist_for_company(m.tender, user.company)
+        auto = vault.ready_indexes(vault.checklist_status(vault.documents(db, user.company_id), checklist, m.tender.deadline))
+        return {"done": len(items | auto), "total": len(checklist)}
     return RedirectResponse(f"/app/ao/{tender_id}#dossier", status_code=303)
 
 
@@ -1122,6 +1130,12 @@ app.include_router(admin_router)
 app.include_router(admin_brands_router)
 app.include_router(brand_router)
 
+from .web_vault import api as vault_api  # noqa: E402
+from .web_vault import router as vault_router  # noqa: E402
+
+app.include_router(vault_router)
+app.include_router(vault_api)
+
 
 @app.post("/app/securite/supprimer-compte", dependencies=CSRF)
 def web_delete_account(request: Request, password: str = Form(...), confirm: str = Form(""), db: Session = Depends(get_db)):
@@ -1141,6 +1155,13 @@ def web_delete_account(request: Request, password: str = Form(...), confirm: str
     return r
 
 
+def company_data_models() -> list:
+    """Tables dont chaque ligne appartient à une entreprise et disparaît avec elle."""
+    from .models import CompanyDocument
+
+    return [CompanyDocument]
+
+
 def delete_user_account(db: Session, user: User, request: Request | None = None) -> None:
     from sqlalchemy import delete, or_
 
@@ -1151,8 +1172,15 @@ def delete_user_account(db: Session, user: User, request: Request | None = None)
     others = db.scalar(select(func.count(User.id)).where(User.company_id == company.id, User.id != user.id))
     db.execute(delete(DeviceToken).where(DeviceToken.user_id == user.id))
     db.execute(delete(RefreshToken).where(RefreshToken.user_id == user.id))
+    from sqlalchemy import update
+
+    from .models import CompanyDocument
+
+    db.execute(update(CompanyDocument).where(CompanyDocument.uploaded_by == user.id).values(uploaded_by=None))
     db.delete(user)
     if not others:
+        for model in company_data_models():  # données propres à l'entreprise (coffre-fort, dossiers…)
+            db.execute(delete(model).where(model.company_id == company.id))
         db.execute(delete(Match).where(Match.company_id == company.id))
         db.execute(delete(PartnerRequest).where(or_(PartnerRequest.from_company_id == company.id,
                                                     PartnerRequest.to_company_id == company.id)))

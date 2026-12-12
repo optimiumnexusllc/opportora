@@ -1,0 +1,35 @@
+{% extends "layout_app.html" %}
+{% from "_macros.html" import csrf_field with context %}
+{% block title %}{{ t('nav_vault') }} — {{ brand.name }}{% endblock %}
+{% block content %}
+<header class="page-head"><div><h1>{{ t('nav_vault') }}</h1><p>{{ t('vault_sub') }}</p></div></header>
+{% if saved %}<div class="notice" role="status"><p>{{ t('vault_saved') }}</p></div>{% endif %}
+{% if error %}<div class="notice error" role="alert"><p>{{ t('vault_err_' ~ error) if error in ('size', 'type', 'kind', 'full') else t('vault_err_type') }}</p></div>{% endif %}
+
+<form method="post" action="/app/coffre" enctype="multipart/form-data" class="panel" style="margin-bottom:24px">{{ csrf_field() }}
+  <h2 style="font-size:18px">{{ t('vault_add_title') }}</h2>
+  <div class="upload">
+    <div class="field" style="margin:0"><label for="kind">{{ t('vault_kind') }}</label>
+      <select id="kind" name="kind" required>{% for code in kinds %}<option value="{{ code }}">{{ kind_label(code, lang) }}</option>{% endfor %}</select></div>
+    <div class="field" style="margin:0"><label for="issued">{{ t('vault_issued') }}</label><input id="issued" type="date" name="issued_at"></div>
+    <div class="field" style="margin:0"><label for="expires">{{ t('vault_expires') }}<span class="hint">{{ t('vault_expires_help') }}</span></label><input id="expires" type="date" name="expires_at"></div>
+    <div class="field" style="margin:0"><label for="file">{{ t('vault_file', mb=max_mb) }}</label><input id="file" type="file" name="file" accept="application/pdf,image/jpeg,image/png" required></div>
+  </div>
+  <div class="actions" style="margin-top:16px"><button class="btn">{{ t('vault_upload') }}</button><span class="muted small">{{ t('vault_security') }}</span></div>
+</form>
+
+{% if rows %}
+<div class="table-wrap"><table><thead><tr><th>{{ t('vault_doc') }}</th><th>{{ t('vault_issued') }}</th><th>{{ t('vault_valid') }}</th><th>{{ t('status') }}</th><th></th></tr></thead><tbody>
+{% for d, st in rows %}<tr>
+  <td><strong>{{ kind_label(d.kind, lang) }}</strong><br><span class="muted small">{{ d.filename }} — {{ (d.size / 1024)|round|int }} Ko</span></td>
+  <td class="num">{{ d.issued_at.strftime('%d/%m/%Y') if d.issued_at else '—' }}</td>
+  <td class="num">{{ d.expires_at.strftime('%d/%m/%Y') if d.expires_at else t('vault_no_expiry') }}</td>
+  <td>{% if st == 'expire' %}<span class="tag red">{{ t('vault_st_expire') }}</span>{% elif st == 'bientot' %}<span class="tag gold">{{ t('vault_st_bientot') }}</span>{% else %}<span class="tag">{{ t('vault_st_valide') }}</span>{% endif %}</td>
+  <td class="actions"><a class="btn secondary small" href="/app/coffre/{{ d.id }}/fichier">{{ t('download') }}</a>
+    <form method="post" action="/app/coffre/{{ d.id }}/supprimer" data-confirm="{{ t('vault_delete_confirm') }}">{{ csrf_field() }}<button class="btn quiet small">{{ t('delete') }}</button></form></td>
+</tr>{% endfor %}</tbody></table></div>
+{% else %}
+<div class="empty"><h2>{{ t('vault_empty_t') }}</h2><p>{{ t('vault_empty') }}</p></div>
+{% endif %}
+{% if missing %}<p class="muted small" style="margin-top:16px">{{ t('vault_suggest') }} {% for k in missing %}{{ kind_label(k, lang) }}{{ ', ' if not loop.last else '.' }}{% endfor %}</p>{% endif %}
+{% endblock %}

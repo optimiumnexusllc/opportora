@@ -403,3 +403,9 @@ tbody tr:hover { background: color-mix(in srgb, var(--primary) 3%, var(--surface
   .side, .site-head, .site-foot, .status-form, .no-print { display: none !important; }
   .shell, .dossier { display: block; } body { background: #fff; }
 }
+
+/* Coffre-fort */
+.auto-item { display: flex; gap: var(--s3); padding: 10px var(--s1); align-items: flex-start; }
+.vault-note { margin: -4px 0 8px 36px; font-size: 13px; color: var(--muted); }
+.vault-note.bad { color: var(--danger); }
+.upload { display: grid; gap: var(--s4); grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); align-items: end; }

@@ -243,3 +243,17 @@ def send_password_reset(user, token: str) -> bool:
     body = (f"<p>{t('reset_mail_body')}</p><p><a href='{link}'>{link}</a></p>"
             f"<p style='font-size:13px;color:#5B6478'>{t('reset_mail_ignore')}</p>")
     return send_email(user.email, subject, _layout(bv, lang, subject, body), bv, f"{t('reset_mail_body')}\n{link}")
+
+
+def send_vault_reminder(company: Company, docs: list) -> bool:
+    """Pièces du coffre-fort qui expirent dans les 15 jours."""
+    from .vault import kind_label
+
+    bv = _brand(company)
+    lang = bv.lang_ok(company.language or "fr")
+    t = translator(lang)
+    subject = t("vault_mail_subject", app=bv.name, n=len(docs))
+    items = "".join(f"<li>{e(kind_label(d.kind, lang))} — {d.expires_at:%d/%m/%Y}</li>" for d in docs)
+    body = f"<p>{t('vault_mail_body')}</p><ul>{items}</ul><p><a href='{bv.base_url}/app/coffre'>{t('nav_vault')}</a></p>"
+    text = t("vault_mail_body") + "\n" + "\n".join(f"- {kind_label(d.kind, lang)} : {d.expires_at:%d/%m/%Y}" for d in docs)
+    return send_email(company.notify_email, subject, _layout(bv, lang, subject, body), bv, text)

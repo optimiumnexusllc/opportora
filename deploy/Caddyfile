@@ -16,9 +16,10 @@
 (securite) {
 	encode zstd gzip
 
-	# Seul l'envoi d'images de marque dépasse quelques kilo-octets (2 Mo au plus, contrôlé par l'application)
+	# Envois de fichiers : images de marque (2 Mo), pièces du coffre-fort et dossiers d'appel d'offres
+	# (10 Mo au plus, contrôlé par l'application)
 	request_body {
-		max_size 3MB
+		max_size 12MB
 	}
 
 	header {

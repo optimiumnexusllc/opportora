@@ -172,10 +172,11 @@ def backfill_company(db: Session, company: Company, days: int = 60, limit: int =
 def send_reminders(db: Session, deadline_days: int = 3, trial_days: int = 3) -> dict:
     """Rappels quotidiens : dates limites des appels d'offres suivis (J-3) et fin d'essai gratuit (J-3)."""
     from .models import Subscription
-    from .notify import deliver_deadline_reminder, send_trial_reminder
+    from .notify import deliver_deadline_reminder, send_trial_reminder, send_vault_reminder
+    from .vault import expiring
 
     now = datetime.now(UTC)
-    stats = {"deadline_reminders": 0, "trial_reminders": 0}
+    stats = {"deadline_reminders": 0, "trial_reminders": 0, "vault_reminders": 0}
     due = db.scalars(select(Match).join(Tender).where(
         Match.status.in_(("saved", "new")), Match.reminded_at.is_(None), Tender.deadline.is_not(None),
         Tender.deadline > now, Tender.deadline <= now + timedelta(days=deadline_days)))
@@ -208,6 +209,20 @@ def send_reminders(db: Session, deadline_days: int = 3, trial_days: int = 3) -> 
         except Exception:  # noqa: BLE001
             log.exception("rappel de fin d'essai pour %s", company.name)
         sub.reminder_sent_at = now
+    by_owner: dict[int, list] = {}
+    for doc in expiring(db):
+        by_owner.setdefault(doc.company_id, []).append(doc)
+    for company_id, docs in by_owner.items():
+        company = db.get(Company, company_id)
+        if company is None or company.suspended:
+            continue
+        try:
+            send_vault_reminder(company, docs)
+            stats["vault_reminders"] += 1
+        except Exception:  # noqa: BLE001
+            log.exception("rappel du coffre-fort pour %s", company.name)
+        for doc in docs:
+            doc.reminded_at = now
     db.commit()
     return stats
 

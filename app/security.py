@@ -86,6 +86,20 @@ def decrypt(token: str) -> str:
         return ""
 
 
+def _file_fernet() -> Fernet:
+    key = hashlib.sha256(("opportora-coffre-fort:" + get_settings().secret_key).encode()).digest()
+    return Fernet(base64.urlsafe_b64encode(key))
+
+
+def encrypt_bytes(data: bytes) -> bytes:
+    """Chiffrement des documents du coffre-fort (clé distincte de celle des secrets)."""
+    return _file_fernet().encrypt(data)
+
+
+def decrypt_bytes(token: bytes) -> bytes:
+    return _file_fernet().decrypt(token)
+
+
 # ---------------------------------------------------------- double authentification ---
 def new_totp_secret() -> str:
     return pyotp.random_base32()

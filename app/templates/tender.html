@@ -25,20 +25,31 @@
     </section>
 
     <section class="doc" id="dossier">
-      {% set done = (match.checklist_done if match else []) or [] %}
+      {% set manual = (match.checklist_done if match else []) or [] %}
+      {% set ready = auto_ready|list + manual|list %}
+      {% set n_ready = ready|unique|list|length %}
       <h2>{{ t('checklist') }}</h2>
       {% if tender.country != user.company.country %}<p class="muted small">{{ t('foreign_note') }}</p>{% endif %}
       {% if match %}
-        <p class="small"><span data-progress-label>{{ t('docs_progress', done=done|length, total=checklist|length) }}</span></p>
-        <div class="progress" aria-hidden="true"><i data-progress style="width:{{ ((done|length) * 100 / (checklist|length or 1))|round|int }}%"></i></div>
+        <p class="small"><span data-progress-label>{{ t('docs_progress', done=n_ready, total=checklist|length) }}</span>
+          {% if auto_ready %} — <a href="/app/coffre">{{ t('vault_auto', n=auto_ready|length) }}</a>{% endif %}</p>
+        <div class="progress" aria-hidden="true"><i data-progress style="width:{{ (n_ready * 100 / (checklist|length or 1))|round|int }}%"></i></div>
         <ul class="checklist" data-checklist data-total="{{ checklist|length }}" data-label="{{ t('docs_progress', done='{done}', total='{total}') }}">
-        {% for item in checklist %}{% set is_done = loop.index0 in done %}
+        {% for st in statuses %}{% set i = st.index %}{% set is_auto = i in auto_ready %}{% set is_done = is_auto or i in manual %}
           <li class="{{ 'done' if is_done }}">
+            {% if is_auto %}
+              <div class="auto-item"><span class="box" aria-hidden="true"></span><span class="txt">{{ st.text }}</span></div>
+            {% else %}
             <form method="post" action="/app/ao/{{ tender.id }}/piece">{{ csrf_field() }}
-              <input type="hidden" name="item" value="{{ loop.index0 }}">
+              <input type="hidden" name="item" value="{{ i }}">
               <input type="hidden" name="done" value="{{ '' if is_done else '1' }}">
-              <button type="submit" role="checkbox" aria-checked="{{ 'true' if is_done else 'false' }}"><span class="box" aria-hidden="true"></span><span class="txt">{{ item }}</span></button>
+              <button type="submit" role="checkbox" aria-checked="{{ 'true' if is_done else 'false' }}"><span class="box" aria-hidden="true"></span><span class="txt">{{ st.text }}</span></button>
             </form>
+            {% endif %}
+            {% if st.state == 'pret' or st.state == 'bientot' %}<p class="vault-note">{{ t('vault_has', label=kind_label(st.kind, lang)) }}{% if st.doc.expires_at %} — {{ t('valid_until_d', d=st.doc.expires_at.strftime('%d/%m/%Y')) }}{% endif %}</p>
+            {% elif st.state == 'expire' %}<p class="vault-note bad">{{ t('vault_expired', d=st.doc.expires_at.strftime('%d/%m/%Y')) }} <a href="/app/coffre">{{ t('vault_update') }}</a></p>
+            {% elif st.state == 'expire_avant' %}<p class="vault-note bad">{{ t('vault_expires_before', d=st.doc.expires_at.strftime('%d/%m/%Y')) }} <a href="/app/coffre">{{ t('vault_update') }}</a></p>
+            {% elif st.state == 'manquant' and not is_done %}<p class="vault-note">{{ t('vault_missing') }} <a href="/app/coffre">{{ t('vault_add') }}</a></p>{% endif %}
           </li>
         {% endfor %}
         </ul>
