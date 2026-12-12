@@ -46,6 +46,11 @@ for _ in $(seq 1 40); do
 done
 
 if [ "$healthy" = 1 ]; then
+  # Caddyfile remplacé de façon atomique : le conteneur voit encore l'ancien fichier, on le recrée.
+  if ! compose exec -T caddy cat /etc/caddy/Caddyfile 2>/dev/null | cmp -s - Caddyfile; then
+    log "Nouvelle configuration du proxy HTTPS"
+    compose up -d --force-recreate --no-deps caddy
+  fi
   echo "$NEW_IMAGE" > .current_image
   printf '%s %s %s\n' "$(date -u +%FT%TZ)" "$NEW_IMAGE" "${SHA:--}" >> .deploy_history
   # On garde les 3 dernières images de l'application pour pouvoir revenir en arrière hors ligne

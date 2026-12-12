@@ -257,7 +257,8 @@ cmd_doctor() {
   if [ -n "$domain" ]; then
     local url="https://$domain/health" extra=()
     [ "$domain" = localhost ] && extra=(-k --resolve "localhost:443:127.0.0.1")
-    if curl -fsS --max-time 10 "${extra[@]}" -o /dev/null "$url"; then ok "Accès public : $url"
+    # quelques essais : juste après un redémarrage, le proxy revalide l'application
+    if curl -fsS --max-time 10 --retry 6 --retry-delay 5 --retry-all-errors "${extra[@]}" -o /dev/null "$url"; then ok "Accès public : $url"
     else problem "Accès public impossible : $url (DNS, pare-feu ou certificat)"; fi
     if [ "$domain" != localhost ]; then
       local end days

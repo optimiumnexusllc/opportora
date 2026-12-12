@@ -45,6 +45,11 @@
 
 	reverse_proxy web:8000 {
 		health_uri /health
+		health_interval 5s
+		health_passes 1
+		# Pendant un redéploiement, la requête attend l'application au lieu de renvoyer 503.
+		lb_try_duration 20s
+		lb_try_interval 500ms
 		header_up X-Forwarded-For {remote_host}
 	}
 
