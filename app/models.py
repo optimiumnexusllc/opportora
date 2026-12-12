@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, LargeBinary, String, Text, UniqueConstraint
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
 from .db import Base
 
@@ -90,6 +90,12 @@ class Company(Base):
     years_in_business: Mapped[int | None] = mapped_column(Integer, nullable=True)
     similar_contracts: Mapped[int | None] = mapped_column(Integer, nullable=True)  # marchés similaires sur 5 ans
     staff_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    whatsapp_digits: Mapped[str] = mapped_column(String(20), default="", index=True)  # numéro normalisé (assistant)
+
+    @validates("notify_whatsapp")
+    def _sync_whatsapp(self, _key, value):
+        self.whatsapp_digits = "".join(ch for ch in (value or "") if ch.isdigit())[:20]
+        return value
 
     @property
     def is_foreign(self) -> bool:
@@ -341,3 +347,18 @@ class TenderDossier(Base):
     requirements: Mapped[dict] = mapped_column(JSON, default=dict)
     engine: Mapped[str] = mapped_column(String(20), default="rules")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class WaMessage(Base):
+    """Journal des échanges avec l'assistant WhatsApp (dédoublonnage des messages reçus, contexte)."""
+
+    __tablename__ = "wa_messages"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    wa_id: Mapped[str] = mapped_column(String(120), unique=True, index=True)  # identifiant du message chez Meta
+    phone: Mapped[str] = mapped_column(String(20), index=True)
+    company_id: Mapped[int | None] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), nullable=True, index=True)
+    direction: Mapped[str] = mapped_column(String(3), default="in")  # in | out
+    kind: Mapped[str] = mapped_column(String(20), default="text")
+    text: Mapped[str] = mapped_column(Text, default="")
+    tender_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # appel d'offres en cours de discussion
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)

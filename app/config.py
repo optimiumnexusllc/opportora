@@ -59,6 +59,9 @@ class Settings(BaseSettings):
     smtp_from: str = "Opportora <alertes@opportora.com>"
     whatsapp_token: str = ""  # WhatsApp Cloud API (Meta)
     whatsapp_phone_id: str = ""
+    whatsapp_verify_token: str = ""  # jeton choisi lors de l'abonnement du webhook (assistant WhatsApp)
+    whatsapp_app_secret: str = ""  # secret de l'application Meta : signature X-Hub-Signature-256
+    transcribe_model: str = "whisper-1"  # transcription des notes vocales (API compatible OpenAI)
     telegram_bot_token: str = ""
 
     # --- Paiement -------------------------------------------------------------

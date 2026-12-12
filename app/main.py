@@ -1176,6 +1176,10 @@ app.include_router(vault_api)
 app.include_router(gonogo_router)
 app.include_router(gonogo_api)
 
+from .whatsapp_bot import router as whatsapp_router  # noqa: E402
+
+app.include_router(whatsapp_router)
+
 
 @app.post("/app/securite/supprimer-compte", dependencies=CSRF)
 def web_delete_account(request: Request, password: str = Form(...), confirm: str = Form(""), db: Session = Depends(get_db)):
@@ -1197,9 +1201,9 @@ def web_delete_account(request: Request, password: str = Form(...), confirm: str
 
 def company_data_models() -> list:
     """Tables dont chaque ligne appartient à une entreprise et disparaît avec elle."""
-    from .models import CompanyDocument, TenderDossier
+    from .models import CompanyDocument, TenderDossier, WaMessage
 
-    return [CompanyDocument, TenderDossier]
+    return [CompanyDocument, TenderDossier, WaMessage]
 
 
 def delete_user_account(db: Session, user: User, request: Request | None = None) -> None:
