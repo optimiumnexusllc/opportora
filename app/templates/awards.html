@@ -1,0 +1,42 @@
+{% extends "layout_app.html" %}
+{% block title %}{{ t('nav_awards') }} — {{ brand.name }}{% endblock %}
+{% block content %}
+<header class="page-head"><div><h1>{{ t('nav_awards') }}</h1><p>{{ t('awards_sub') }}</p></div></header>
+{% if locked %}
+<div class="empty"><h2>{{ t('awards_locked_t') }}</h2><p>{{ t('awards_locked') }}</p><a class="btn" href="/app/abonnement">{{ t('choose_plan') }}</a></div>
+{% else %}
+<form method="get" class="panel" style="margin-bottom:20px">
+  <div class="field-row">
+    <div class="field" style="margin:0"><label for="q">{{ t('awards_q') }}</label><input id="q" type="search" name="q" value="{{ f.q }}" placeholder="{{ t('awards_q_ph') }}"></div>
+    <div class="field" style="margin:0"><label for="titulaire">{{ t('awards_supplier') }}</label><input id="titulaire" name="titulaire" value="{{ f.titulaire }}"></div>
+    <div class="field" style="margin:0"><label for="pays">{{ t('country') }}</label><select id="pays" name="pays"><option value="">{{ t('all_countries') }}</option>{% for c in countries.values()|sort(attribute=lang) %}<option value="{{ c.code }}" {% if c.code == f.pays %}selected{% endif %}>{{ c[lang] }}</option>{% endfor %}</select></div>
+    <div class="field" style="margin:0"><label for="secteur">{{ t('sectors') }}</label><select id="secteur" name="secteur"><option value="">—</option>{% for code in SECTOR_CODES %}<option value="{{ code }}" {% if code == f.secteur %}selected{% endif %}>{{ sector_label(code, lang) }}</option>{% endfor %}</select></div>
+  </div>
+  <div class="actions" style="margin-top:12px"><button class="btn small">{{ t('awards_search') }}</button><span class="muted small">{{ t('awards_total', n=total) }}</span></div>
+</form>
+{% if stats and stats.count %}
+<div class="kpis">
+  <div><span>{{ t('awards_count') }}</span><b>{{ stats.count }}</b></div>
+  <div><span>{{ t('awards_median') }}</span><b>{{ "{:,}".format(stats.median_usd).replace(",", " ") if stats.median_usd else '—' }} $</b></div>
+  <div><span>{{ t('awards_range') }}</span><b class="small">{% if stats.p25_usd %}{{ "{:,}".format(stats.p25_usd).replace(",", " ") }} – {{ "{:,}".format(stats.p75_usd).replace(",", " ") }} ${% else %}—{% endif %}</b></div>
+</div>
+<div class="cols">
+  <section>
+    <div class="table-wrap"><table><thead><tr><th>{{ t('tender') }}</th><th>{{ t('awards_supplier') }}</th><th class="num">{{ t('amount') }}</th><th>{{ t('date') }}</th></tr></thead><tbody>
+    {% for a in rows %}<tr><td>{{ a.title|truncate(110) }}<br><span class="muted small">{{ country_name(a.country, lang) }}{% if a.buyer %} — {{ a.buyer|truncate(60) }}{% endif %}</span></td>
+    <td>{{ a.supplier or '—' }}{% if a.supplier_country %} <span class="muted small">({{ a.supplier_country }})</span>{% endif %}</td>
+    <td class="num">{{ money(a.amount, a.currency) or '—' }}</td><td class="num">{{ a.awarded_at.strftime('%m/%Y') if a.awarded_at else '—' }}</td></tr>{% endfor %}
+    </tbody></table></div>
+  </section>
+  <aside class="stack">
+    <div class="aside-card"><h2>{{ t('awards_top') }}</h2>
+      <ol class="small" style="padding-left:18px;margin:0">{% for s in stats.top_suppliers %}<li><a href="?titulaire={{ s.name|urlencode }}">{{ s.name }}</a> — {{ t('awards_wins', n=s.wins) }}</li>{% endfor %}</ol></div>
+    {% if stats.top_buyers %}<div class="aside-card"><h2>{{ t('awards_buyers') }}</h2>
+      <ul class="small" style="padding-left:18px;margin:0">{% for b, n in stats.top_buyers %}<li>{{ b|truncate(60) }} ({{ n }})</li>{% endfor %}</ul></div>{% endif %}
+  </aside>
+</div>
+{% else %}
+<div class="empty"><h2>{{ t('awards_none_t') }}</h2><p>{{ t('awards_none') }}</p></div>
+{% endif %}
+{% endif %}
+{% endblock %}

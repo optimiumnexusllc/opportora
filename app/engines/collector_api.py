@@ -97,6 +97,7 @@ class OCDSCollector:
 
     def __init__(self, days_back: int = 3, max_pages: int = 20, client: httpx.AsyncClient | None = None):
         self.days_back, self.max_pages, self._client = days_back, max_pages, client
+        self.releases: list[dict] = []  # toutes les releases lues (les attributions servent à la base des résultats)
 
     async def collect(self, source: Source) -> list[RawTender]:
         now = datetime.now(UTC)
@@ -118,6 +119,7 @@ class OCDSCollector:
         finally:
             if self._client is None:
                 await client.aclose()
+        self.releases = releases
         out = []
         for rel in releases:
             t = rel.get("tender") or {}

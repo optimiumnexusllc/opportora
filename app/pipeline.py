@@ -34,14 +34,21 @@ async def _agent(source: Source) -> list[RawTender]:
     return await BrowserUseCollector().collect(source)
 
 
-async def collect_source(source: Source, mode: str, escalate: bool = False) -> tuple[list[RawTender], str]:
+async def collect_source(source: Source, mode: str, escalate: bool = False,
+                         award_sink: list | None = None) -> tuple[list[RawTender], str]:
     """Choisit le moteur et renvoie (avis, moteur utilisé) : API structurée si disponible, lecture HTTP pour
     les pages simples, agent de navigation IA (Browser-Use) pour les portails complexes, ou quand la lecture
     simple échoue ou ne trouve rien (bascule décidée par la supervision des sources)."""
     if source.engine == "worldbank":
         return await WorldBankCollector().collect(source), "api"
     if source.engine == "ocds":
-        return await OCDSCollector().collect(source), "api"
+        collector = OCDSCollector()
+        items = await collector.collect(source)
+        if award_sink is not None:
+            from .awards import from_ocds
+
+            award_sink.extend((source.id, row) for row in from_ocds(collector.releases, source.country))
+        return items, "api"
     agent_ok = health.agent_available()
     use_agent = agent_ok and (mode == "browser_use" or (mode == "auto" and (source.engine == "browser_use" or escalate)))
     if use_agent:
@@ -58,7 +65,7 @@ async def collect_source(source: Source, mode: str, escalate: bool = False) -> t
 
 
 async def collect_all(sources: list[Source], mode: str, concurrency: int = 4,
-                      db: Session | None = None) -> tuple[list[RawTender], list[str]]:
+                      db: Session | None = None, award_sink: list | None = None) -> tuple[list[RawTender], list[str]]:
     """Collecte en parallèle ; l'état de chaque source est enregistré pour la supervision."""
     sem = asyncio.Semaphore(concurrency)
     errors: list[str] = []
@@ -68,7 +75,7 @@ async def collect_all(sources: list[Source], mode: str, concurrency: int = 4,
     async def one(src: Source) -> list[RawTender]:
         async with sem:
             try:
-                items, engine = await collect_source(src, mode, health.should_escalate(states.get(src.id)))
+                items, engine = await collect_source(src, mode, health.should_escalate(states.get(src.id)), award_sink)
                 outcomes.append((src.id, len(items), "", engine))
                 return items
             except Exception as exc:  # noqa: BLE001
@@ -262,12 +269,21 @@ async def run_daily(source_ids: list[str] | None = None, send: bool = True) -> d
         run = Run()
         db.add(run)
         db.commit()
-        raws, errors = await collect_all(sources, s.collector_mode, db=db)
+        award_rows: list = []
+        raws, errors = await collect_all(sources, s.collector_mode, db=db, award_sink=award_rows)
         new = await store_and_analyze(db, raws)
         from .plans import link_tenders
 
         stats_links = link_tenders(db, new)  # avis publiés de marchés prévus
         stats = {"sources": len(sources), "collected": len(raws), "new": len(new), "plans_published": stats_links}
+        from . import awards
+
+        by_source: dict[str, list] = {}
+        for source_id, row in award_rows:
+            by_source.setdefault(source_id, []).append(row)
+        stats["awards"] = sum(awards.save(db, sid, rows) for sid, rows in by_source.items())
+        if not source_ids:  # veille complète : attributions des bailleurs
+            stats["awards_sources"] = await awards.collect(db)
         stats |= match_and_deliver(db, new, send=send)
         if send:
             stats |= send_reminders(db)

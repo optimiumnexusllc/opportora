@@ -933,9 +933,12 @@ def web_tender(tender_id: int, request: Request, db: Session = Depends(get_db)):
     from .web_gonogo import verdict_for
 
     verdict, dossier = verdict_for(db, user.company, tender) if m else (None, None)
+    from . import awards
+
+    bench = awards.benchmark(db, tender) if _plan(user.company).code != "essentiel" else None
     db.commit()  # critères de l'avis mis en cache
     return page(request, "tender.html", user, tender=tender, match=m, checklist=checklist, statuses=statuses,
-                verdict=verdict, dossier=dossier, criterion_text=gonogo.criterion_text,
+                verdict=verdict, dossier=dossier, criterion_text=gonogo.criterion_text, bench=bench,
                 dossier_error=request.query_params.get("dossier") == "erreur",
                 auto_ready=vault.ready_indexes(statuses), kind_label=vault.kind_label,
                 partners=partners_for(db, user.company, tender), sent=request.query_params.get("sent"),
@@ -1176,6 +1179,8 @@ app.include_router(vault_api)
 app.include_router(gonogo_router)
 app.include_router(gonogo_api)
 
+from .web_awards import api as awards_api  # noqa: E402
+from .web_awards import router as awards_router  # noqa: E402
 from .web_plans import api as plans_api  # noqa: E402
 from .web_plans import router as plans_router  # noqa: E402
 from .whatsapp_bot import router as whatsapp_router  # noqa: E402
@@ -1183,6 +1188,8 @@ from .whatsapp_bot import router as whatsapp_router  # noqa: E402
 app.include_router(whatsapp_router)
 app.include_router(plans_router)
 app.include_router(plans_api)
+app.include_router(awards_router)
+app.include_router(awards_api)
 
 
 @app.post("/app/securite/supprimer-compte", dependencies=CSRF)

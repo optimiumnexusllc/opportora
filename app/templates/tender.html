@@ -117,6 +117,16 @@
       <p class="muted small" style="margin:12px 0 0">{{ t('reminder_note') }}</p>
     </div>
     {% endif %}
+    {% if bench %}
+    <div class="aside-card">
+      <h2>{{ t('bench_title') }}</h2>
+      <p class="small muted">{{ t('bench_scope_' ~ bench.scope, n=bench.count) }}</p>
+      {% if bench.median_usd %}<p style="margin:0 0 8px"><span class="big" style="font-size:24px">{{ "{:,}".format(bench.median_usd).replace(",", " ") }} $</span><br><span class="small muted">{{ t('bench_median') }}{% if bench.p25_usd %} — {{ t('bench_range', lo="{:,}".format(bench.p25_usd).replace(",", " "), hi="{:,}".format(bench.p75_usd).replace(",", " ")) }}{% endif %}</span></p>{% endif %}
+      {% if bench.top_suppliers %}<h3 style="font-size:14px;margin:12px 0 4px">{{ t('bench_competitors') }}</h3>
+      <ol class="small" style="padding-left:18px;margin:0">{% for s in bench.top_suppliers[:5] %}<li>{{ s.name }} ({{ t('awards_wins', n=s.wins) }})</li>{% endfor %}</ol>{% endif %}
+      <p class="small" style="margin:10px 0 0"><a href="/app/attributions?pays={{ tender.country }}&secteur={{ (tender.categories or [''])[0] }}">{{ t('bench_more') }}</a></p>
+    </div>
+    {% endif %}
     <div class="aside-card no-print"><button class="btn quiet small" type="button" data-print>{{ t('print') }}</button></div>
   </aside>
 </div>

@@ -399,3 +399,26 @@ class PlanMatch(Base):
     status: Mapped[str] = mapped_column(String(20), default="new")  # new | watched | dismissed
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     plan: Mapped[PlannedProcurement] = relationship()
+
+
+class Award(Base):
+    """Résultat d'attribution : qui a gagné quel marché, chez quel acheteur, à quel prix."""
+
+    __tablename__ = "awards"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    fingerprint: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    source: Mapped[str] = mapped_column(String(60), default="", index=True)
+    country: Mapped[str] = mapped_column(String(2), index=True)
+    buyer: Mapped[str] = mapped_column(String(300), default="", index=True)
+    title: Mapped[str] = mapped_column(Text)
+    reference: Mapped[str] = mapped_column(String(200), default="")
+    supplier: Mapped[str] = mapped_column(String(300), default="", index=True)
+    supplier_country: Mapped[str] = mapped_column(String(2), default="")
+    amount: Mapped[float | None] = mapped_column(Float, nullable=True)
+    currency: Mapped[str] = mapped_column(String(3), default="")
+    amount_usd: Mapped[float | None] = mapped_column(Float, nullable=True)
+    method: Mapped[str] = mapped_column(String(80), default="")
+    awarded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    categories: Mapped[list] = mapped_column(JSON, default=list)
+    url: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
