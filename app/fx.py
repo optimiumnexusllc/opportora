@@ -1,7 +1,7 @@
 """Conversion approximative des monnaies africaines en dollars US, pour comparer des montants entre pays.
 
 Les taux sont indicatifs (ordre de grandeur, décembre 2026) : ils servent seulement au filtrage par
-tranche de montant. Mettez-les à jour avec SIKA_FX_URL (API de taux) ou en éditant ce tableau.
+tranche de montant. Mettez-les à jour avec OPP_FX_URL (API de taux) ou en éditant ce tableau.
 """
 USD_PER_UNIT = {
     "USD": 1.0, "EUR": 1.08, "XOF": 0.00165, "XAF": 0.00165, "NGN": 0.00065, "GHS": 0.065, "KES": 0.0077,

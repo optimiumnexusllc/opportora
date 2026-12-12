@@ -37,12 +37,12 @@ jobs:
         with:
           context: .
           load: true
-          tags: sikatenders:scan
+          tags: opportora:scan
           cache-from: type=gha
       - name: Analyse de vulnérabilités de l'image (Trivy)
         uses: aquasecurity/trivy-action@0.28.0
         with:
-          image-ref: sikatenders:scan
+          image-ref: opportora:scan
           severity: CRITICAL
           ignore-unfixed: true
           exit-code: "1"
@@ -60,7 +60,7 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
-    environment: {name: production, url: "https://${{ vars.SIKA_DOMAIN || 'sikatenders.com' }}"}
+    environment: {name: production, url: "https://${{ vars.OPP_DOMAIN || 'opportora.com' }}"}
     steps:
       - uses: actions/checkout@v4
       - name: Clé SSH
@@ -70,17 +70,17 @@ jobs:
           ssh-keyscan -H "${{ secrets.VPS_HOST }}" >> ~/.ssh/known_hosts
       - name: Envoi des fichiers d'exploitation
         run: |
-          scp -q deploy/docker-compose.prod.yml deploy/Caddyfile ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}:/opt/sikatenders/
-          scp -q deploy/scripts/*.sh deploy/scripts/sikactl ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}:/opt/sikatenders/scripts/
+          scp -q deploy/docker-compose.prod.yml deploy/Caddyfile ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}:/opt/opportora/
+          scp -q deploy/scripts/*.sh deploy/scripts/opportora ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}:/opt/opportora/scripts/
       - name: Déploiement (avec retour arrière automatique)
         run: |
           ssh ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }} bash -se <<SSH
           set -e
-          cd /opt/sikatenders && chmod +x scripts/*.sh scripts/sikactl
+          cd /opt/opportora && chmod +x scripts/*.sh scripts/opportora
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           ./scripts/deploy.sh "${{ needs.build.outputs.image }}"
           docker logout ghcr.io
           SSH
       - name: Contrôle public
-        if: ${{ vars.SIKA_DOMAIN != '' }}
-        run: curl -fsS --retry 10 --retry-delay 6 --retry-all-errors "https://${{ vars.SIKA_DOMAIN }}/health"
+        if: ${{ vars.OPP_DOMAIN != '' }}
+        run: curl -fsS --retry 10 --retry-delay 6 --retry-all-errors "https://${{ vars.OPP_DOMAIN }}/health"

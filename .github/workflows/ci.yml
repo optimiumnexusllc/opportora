@@ -14,9 +14,9 @@ jobs:
     services:
       postgres:
         image: postgres:16-alpine
-        env: {POSTGRES_USER: sika, POSTGRES_PASSWORD: sika, POSTGRES_DB: sikatenders}
+        env: {POSTGRES_USER: opportora, POSTGRES_PASSWORD: opportora, POSTGRES_DB: opportora}
         ports: ["5432:5432"]
-        options: --health-cmd "pg_isready -U sika" --health-interval 5s --health-retries 10
+        options: --health-cmd "pg_isready -U opportora" --health-interval 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -27,7 +27,7 @@ jobs:
       - name: Tests (SQLite)
         run: pytest -q
       - name: Migrations sur PostgreSQL (montée + cohérence avec les modèles)
-        env: {SIKA_DATABASE_URL: "postgresql+psycopg://sika:sika@localhost:5432/sikatenders"}
+        env: {OPP_DATABASE_URL: "postgresql+psycopg://opportora:opportora@localhost:5432/opportora"}
         run: |
           alembic upgrade head
           alembic check

@@ -31,7 +31,7 @@ export default function Login() {
   return (
     <KeyboardAvoidingView style={s.wrap} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <Text style={s.brand}>
-        Sika<Text style={{ color: colors.gold }}>Tenders</Text>
+        Opp<Text style={{ color: colors.gold }}>or</Text>tora
       </Text>
       <View style={s.card}>
         <Text style={s.title}>{t('login')}</Text>

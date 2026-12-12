@@ -22,10 +22,10 @@ def csrf(c, path):
 
 def test_admin_console():
     with TestClient(app) as c:
-        for email, name in (("boss@sika-ops.com", "Opérateur"), ("client@pme-ci.com", "Client PME")):
+        for email, name in (("boss@opportora-ops.com", "Opérateur"), ("client@pme-ci.com", "Client PME")):
             c.post("/api/auth/signup", json={"company_name": name, "country": "CI", "email": email, "password": PW})
         with SessionLocal() as db:
-            db.scalar(select(User).where(User.email == "boss@sika-ops.com")).is_admin = True
+            db.scalar(select(User).where(User.email == "boss@opportora-ops.com")).is_admin = True
             db.scalar(select(User).where(User.email == "client@pme-ci.com")).is_admin = False
             db.commit()
             client_company = db.scalar(select(Company).where(Company.name == "Client PME")).id
@@ -34,7 +34,7 @@ def test_admin_console():
         assert c.get("/admin").status_code == 404  # la console n'existe pas pour un client
         c.cookies.clear()
 
-        login(c, "boss@sika-ops.com")
+        login(c, "boss@opportora-ops.com")
         for path in ("/admin", "/admin/entreprises", f"/admin/entreprises/{client_company}", "/admin/appels-offres",
                      "/admin/sources", "/admin/paiements", "/admin/partenariats", "/admin/audit", "/admin/entreprises?q=CI"):
             assert c.get(path).status_code == 200, path

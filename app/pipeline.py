@@ -21,7 +21,7 @@ from .matching import is_match
 from .models import Company, Match, Run, Tender
 from .notify import deliver
 
-log = logging.getLogger("sikatenders.pipeline")
+log = logging.getLogger("opportora.pipeline")
 
 # Sources dont les avis sont, par principe, ouverts à la concurrence internationale
 INTERNATIONAL_SOURCES = ("worldbank", "afdb", "ungm", "undp", "isdb", "afreximbank", "au")

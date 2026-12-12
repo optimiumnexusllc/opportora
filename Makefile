@@ -9,7 +9,7 @@ lint:         ## contrôle du code
 	ruff check .
 run:          ## serveur local sur http://localhost:8000
 	uvicorn app.main:app --reload
-demo:         ## données de démonstration (demo@sikatenders.com / Demo-SikaTenders-2027)
+demo:         ## données de démonstration (demo@opportora.com / Demo-Opportora-2027)
 	$(PY) -m scripts.seed_demo
 migrate:      ## applique les migrations
 	alembic upgrade head

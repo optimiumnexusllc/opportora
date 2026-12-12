@@ -152,3 +152,24 @@ def test_mobile_devices_logout_and_api_cookie_guard():
         assert c.get("/api/me").status_code == 200
         assert c.put("/api/profile", json={"keywords": ["x"]}).status_code == 401
         assert c.put("/api/profile", headers=h, json={"keywords": ["x"]}).status_code == 200
+
+
+def test_production_refuses_placeholder_secret(monkeypatch):
+    import asyncio
+
+    import pytest
+
+    from app.main import app as application
+    from app.main import lifespan
+
+    s = get_settings()
+    monkeypatch.setattr(s, "environment", "production")
+    for bad in ("remplacez-par-une-longue-chaine-aleatoire-de-48-caracteres-min", "a" * 64, "court"):
+        monkeypatch.setattr(s, "secret_key", bad)
+
+        async def start():
+            async with lifespan(application):
+                pass
+
+        with pytest.raises(RuntimeError):
+            asyncio.run(start())

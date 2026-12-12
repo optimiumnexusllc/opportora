@@ -1,4 +1,4 @@
-# Application mobile SikaTenders (Android et iOS)
+# Application mobile Opportora (Android et iOS)
 
 Application Expo (React Native, SDK 58, Expo Router) : connexion avec double authentification,
 liste des appels d'offres, fiche détaillée (résumé, check-list, lien vers l'avis), suivi des candidatures,

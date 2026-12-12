@@ -8,7 +8,7 @@
       "developmentClient": true,
       "distribution": "internal",
       "env": {
-        "API_URL": "https://staging.sikatenders.com"
+        "API_URL": "https://staging.opportora.com"
       }
     },
     "preview": {

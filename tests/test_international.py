@@ -77,10 +77,10 @@ def test_foreign_company_sees_only_tenders_open_to_it_and_finds_local_partner():
         with SessionLocal() as db:
             assert db.scalar(select(PartnerRequest)).message.startswith("<b>")  # stocké brut, échappé à l'affichage
 
-        client.cookies.set("sika_session", hl["Authorization"].split()[1])
+        client.cookies.set("opp_session", hl["Authorization"].split()[1])
         page = client.get("/app/partenaires").text
         assert "Hydro Conseil SAS" in page and "&lt;b&gt;Bonjour" in page
-        client.cookies.set("sika_session", hf["Authorization"].split()[1])
+        client.cookies.set("opp_session", hf["Authorization"].split()[1])
         assert "Abidjan Hydro SARL" in client.get(f"/app/ao/{ci['id']}").text
 
         # Formule Essentiel : pas de mise en relation

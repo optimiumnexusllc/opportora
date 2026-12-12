@@ -1,7 +1,7 @@
-# Sécurité de SikaTenders
+# Sécurité de Opportora
 
 ## Signaler une faille
-Écrivez à **security@sikatenders.com** (sans ouvrir de ticket public). Accusé de réception sous 72 heures.
+Écrivez à **security@opportora.com** (sans ouvrir de ticket public). Accusé de réception sous 72 heures.
 
 ## Mesures en place
 

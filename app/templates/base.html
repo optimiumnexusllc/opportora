@@ -2,13 +2,18 @@
 <html lang="{{ lang }}">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{% block title %}{{ settings.app_name }} — {{ t('tagline') }}{% endblock %}</title>
+<title>{% block title %}{{ settings.app_name }} — {{ settings.tagline_fr if lang == 'fr' else settings.tagline_en }}{% endblock %}</title>
 <meta name="description" content="{{ t('tagline') }}">
+<meta name="theme-color" content="#1F5C45">
+<meta property="og:title" content="{{ settings.app_name }} — {{ settings.tagline_fr if lang == 'fr' else settings.tagline_en }}">
+<meta property="og:description" content="{{ t('tagline') }}">
+<meta property="og:type" content="website">
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
 <header class="top"><div class="wrap">
-  <a class="brand" href="/">{{ brand[0] }}<span>{{ brand[1] }}</span></a>
+  <a class="brand" href="/" aria-label="{{ settings.app_name }}">{{ brand[0] }}<span>{{ brand[1] }}</span>{{ brand[2] }}</a>
   <nav>
     {% if user %}
       <a href="/app">{{ t('nav_tenders') }}</a><a href="/app/profil">{{ t('nav_profile') }}</a><a href="/app/partenaires">{{ t('nav_partners') }}</a><a href="/app/abonnement">{{ t('nav_billing') }}</a><a href="/app/securite">{{ t('nav_security') }}</a>{% if user.is_admin %}<a href="/admin">Admin</a>{% endif %}<a href="/deconnexion">{{ t('nav_logout') }}</a>
@@ -20,5 +25,9 @@
   </nav>
 </div></header>
 <main class="wrap">{% block content %}{% endblock %}</main>
-<footer><div class="wrap">© {{ settings.app_name }} — {{ t('footer') }}</div></footer>
+<footer><div class="wrap">
+  <p>© {{ settings.app_name }} — {{ t('footer') }}</p>
+  <p><a href="/mentions-legales">{{ t('legal_notice') }}</a> · <a href="/cgu">{{ t('terms') }}</a> · <a href="/confidentialite">{{ t('privacy') }}</a> · <a href="mailto:{{ settings.support_email }}">{{ settings.support_email }}</a></p>
+  <p class="muted">{{ settings.app_name }} {{ t('brand_of') }} {{ settings.company_legal_name }}.</p>
+</div></footer>
 </body></html>

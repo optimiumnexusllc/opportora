@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  SikaTenders — préparation d'un VPS neuf (Ubuntu 22.04 / 24.04 ou Debian 12)
+#  Opportora — préparation d'un VPS neuf (Ubuntu 22.04 / 24.04 ou Debian 12)
 #  À lancer UNE fois, en root :
 #    curl -fsSL https://raw.githubusercontent.com/<compte>/<depot>/main/deploy/scripts/bootstrap_vps.sh -o bootstrap.sh
-#    sudo bash bootstrap.sh --domain sikatenders.com --email vous@exemple.com --repo <compte>/<depot>
+#    sudo bash bootstrap.sh --domain opportora.com --email vous@exemple.com --repo <compte>/<depot>
 #  Le script est idempotent : on peut le relancer sans risque.
 # =============================================================================
 set -euo pipefail
 
-DOMAIN="" EMAIL="" REPO="" SRC="" ADMIN_IPS="0.0.0.0/0 ::/0" APP_DIR=/opt/sikatenders DEPLOY_USER=deploy HARDEN_SSH=1
+DOMAIN="" EMAIL="" REPO="" SRC="" ADMIN_IPS="0.0.0.0/0 ::/0" APP_DIR=/opt/opportora DEPLOY_USER=deploy HARDEN_SSH=1
 while [ $# -gt 0 ]; do
   case "$1" in
     --domain) DOMAIN=$2; shift 2 ;;
@@ -21,7 +21,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ "$(id -u)" = 0 ] || { echo "À lancer en root (sudo)."; exit 1; }
-[ -n "$DOMAIN" ] && [ -n "$EMAIL" ] || { echo "Usage : $0 --domain sikatenders.com --email vous@exemple.com [--repo compte/depot]"; exit 1; }
+[ -n "$DOMAIN" ] && [ -n "$EMAIL" ] || { echo "Usage : $0 --domain opportora.com --email vous@exemple.com [--repo compte/depot]"; exit 1; }
 say() { printf '\n\033[1;33m▶ %s\033[0m\n' "$*"; }
 
 say "Mises à jour système et paquets de base"
@@ -32,7 +32,7 @@ dpkg-reconfigure -fnoninteractive unattended-upgrades
 timedatectl set-timezone UTC || true
 
 say "Durcissement du noyau (sysctl)"
-cat > /etc/sysctl.d/90-sikatenders.conf <<'SYS'
+cat > /etc/sysctl.d/90-opportora.conf <<'SYS'
 net.ipv4.tcp_syncookies = 1
 net.ipv4.conf.all.rp_filter = 1
 net.ipv4.conf.default.rp_filter = 1
@@ -87,7 +87,7 @@ say "Pare-feu (SSH, HTTP, HTTPS) et fail2ban"
 ufw default deny incoming && ufw default allow outgoing
 ufw allow OpenSSH && ufw allow 80/tcp && ufw allow 443/tcp && ufw allow 443/udp
 ufw --force enable
-cat > /etc/fail2ban/jail.d/sikatenders.local <<'F2B'
+cat > /etc/fail2ban/jail.d/opportora.local <<'F2B'
 [sshd]
 enabled = true
 maxretry = 4
@@ -101,7 +101,7 @@ systemctl enable --now fail2ban && systemctl restart fail2ban
 
 if [ "$HARDEN_SSH" = 1 ] && [ -s /root/.ssh/authorized_keys ]; then
   say "Durcissement SSH (connexion par clé uniquement)"
-  cat > /etc/ssh/sshd_config.d/99-sikatenders.conf <<'CONF'
+  cat > /etc/ssh/sshd_config.d/99-opportora.conf <<'CONF'
 PasswordAuthentication no
 KbdInteractiveAuthentication no
 PermitRootLogin prohibit-password
@@ -120,7 +120,7 @@ fi
 
 say "Dossier de l'application $APP_DIR"
 install -d -o "$DEPLOY_USER" -g "$DEPLOY_USER" "$APP_DIR" "$APP_DIR/backups" "$APP_DIR/scripts"
-FILES="docker-compose.prod.yml Caddyfile scripts/deploy.sh scripts/backup.sh scripts/restore.sh scripts/install_deerflow.sh scripts/sikactl"
+FILES="docker-compose.prod.yml Caddyfile scripts/deploy.sh scripts/backup.sh scripts/restore.sh scripts/install_deerflow.sh scripts/opportora"
 if [ -n "$SRC" ]; then
   for f in $FILES; do cp "$SRC/deploy/$f" "$APP_DIR/$f"; done
   cp "$SRC/.env.example" /tmp/env.example
@@ -130,17 +130,17 @@ elif [ -n "$REPO" ]; then
   done
   curl -fsSL "https://raw.githubusercontent.com/$REPO/main/.env.example" -o /tmp/env.example || true
 fi
-[ -f "$APP_DIR/scripts/sikactl" ] && chmod 755 "$APP_DIR/scripts/sikactl" && ln -sf "$APP_DIR/scripts/sikactl" /usr/local/bin/sikactl
+[ -f "$APP_DIR/scripts/opportora" ] && chmod 755 "$APP_DIR/scripts/opportora" && ln -sf "$APP_DIR/scripts/opportora" /usr/local/bin/opportora
 if [ ! -f "$APP_DIR/.env" ]; then
   gen() { openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | head -c "$1"; }
   { [ -f /tmp/env.example ] && cat /tmp/env.example; } > "$APP_DIR/.env" || true
   touch "$APP_DIR/.env"
   set_kv() { grep -q "^$1=" "$APP_DIR/.env" && sed -i "s|^$1=.*|$1=$2|" "$APP_DIR/.env" || echo "$1=$2" >> "$APP_DIR/.env"; }
-  set_kv SIKA_DOMAIN "$DOMAIN"
+  set_kv OPP_DOMAIN "$DOMAIN"
   set_kv ACME_EMAIL "$EMAIL"
-  set_kv SIKA_BASE_URL "https://$DOMAIN"
-  set_kv SIKA_ADMIN_EMAIL "$EMAIL"
-  set_kv SIKA_SECRET_KEY "$(gen 64)"
+  set_kv OPP_BASE_URL "https://$DOMAIN"
+  set_kv OPP_ADMIN_EMAIL "$EMAIL"
+  set_kv OPP_SECRET_KEY "$(gen 64)"
   set_kv POSTGRES_PASSWORD "$(gen 32)"
   set_kv REDIS_PASSWORD "$(gen 32)"
   set_kv BACKUP_PASSPHRASE "$(gen 48)"
@@ -152,7 +152,7 @@ chown -R "$DEPLOY_USER:$DEPLOY_USER" "$APP_DIR"
 chmod +x "$APP_DIR"/scripts/*.sh 2>/dev/null || true
 
 say "Sauvegarde quotidienne de la base (03:30 UTC, 14 jours conservés)"
-echo "30 3 * * * $DEPLOY_USER cd $APP_DIR && ./scripts/backup.sh >> $APP_DIR/backups/backup.log 2>&1" > /etc/cron.d/sikatenders-backup
+echo "30 3 * * * $DEPLOY_USER cd $APP_DIR && ./scripts/backup.sh >> $APP_DIR/backups/backup.log 2>&1" > /etc/cron.d/opportora-backup
 
 say "Terminé ✔"
 IP=$(curl -fsS https://api.ipify.org || hostname -I | awk '{print $1}')

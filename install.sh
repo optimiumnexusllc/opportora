@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  SikaTenders — installation TOUT-EN-UN sur un VPS neuf (Ubuntu 22.04/24.04, Debian 12)
+#  Opportora — installation TOUT-EN-UN sur un VPS neuf (Ubuntu 22.04/24.04, Debian 12)
 #
 #  curl -fsSL https://raw.githubusercontent.com/<compte>/<depot>/main/install.sh -o install.sh
-#  sudo bash install.sh --domain sikatenders.com --email vous@exemple.com --repo <compte>/<depot> \
+#  sudo bash install.sh --domain opportora.com --email vous@exemple.com --repo <compte>/<depot> \
 #       [--token <jeton GitHub en lecture, si dépôt privé>] [--admin vous@exemple.com] \
 #       [--admin-ips "203.0.113.4/32"] [--image ghcr.io/<compte>/<depot>:latest] [--with-deerflow]
 #
@@ -16,7 +16,7 @@
 # =============================================================================
 set -euo pipefail
 DOMAIN="" EMAIL="" REPO="" TOKEN="" ADMIN="" IMAGE="" ADMIN_IPS="0.0.0.0/0 ::/0" DEERFLOW=0
-APP_DIR=/opt/sikatenders
+APP_DIR=/opt/opportora
 while [ $# -gt 0 ]; do
   case "$1" in
     --domain) DOMAIN=$2; shift 2 ;;  --email) EMAIL=$2; shift 2 ;;  --repo) REPO=$2; shift 2 ;;
@@ -53,13 +53,13 @@ if [ -n "$IMAGE" ]; then
   docker pull "$IMAGE"
   [ -n "$TOKEN" ] && docker logout ghcr.io
 else
-  IMAGE="sikatenders:$(git -C "$APP_DIR/src" rev-parse --short=12 HEAD)"
+  IMAGE="opportora:$(git -C "$APP_DIR/src" rev-parse --short=12 HEAD)"
   docker build --pull -t "$IMAGE" --build-arg GIT_SHA="$(git -C "$APP_DIR/src" rev-parse HEAD)" "$APP_DIR/src"
 fi
 
 step "4/5 Démarrage, migrations et contrôle de santé"
 sudo -u deploy bash -c "cd $APP_DIR && ./scripts/deploy.sh '$IMAGE'"
-sudo -u deploy sikactl create-admin "$ADMIN" --country CI || true
+sudo -u deploy opportora create-admin "$ADMIN" --country CI || true
 
 step "5/5 Options"
 if [ "$DEERFLOW" = 1 ]; then sudo -u deploy bash "$APP_DIR/scripts/install_deerflow.sh"; fi
@@ -68,11 +68,11 @@ IP=$(curl -fsS https://api.ipify.org || hostname -I | awk '{print $1}')
 RESOLVED=$(dig +short "$DOMAIN" A | tail -1)
 cat <<MSG
 
-✔ SikaTenders est installé.
+✔ Opportora est installé.
   • Site        : https://$DOMAIN   (certificat HTTPS automatique dès que le DNS pointe vers $IP)
   • DNS actuel  : $DOMAIN → ${RESOLVED:-non résolu}  $( [ "$RESOLVED" = "$IP" ] && echo "✔" || echo "⚠ créez les enregistrements A de $DOMAIN et www.$DOMAIN vers $IP")
   • Console     : https://$DOMAIN/admin  (activez d'abord la double authentification, menu Sécurité)
-  • Pilotage    : sikactl status | logs | backup | update | rollback | sources | veille
-  • Clés        : complétez $APP_DIR/.env (LLM, SMTP, paiements, WhatsApp) puis « sikactl restart »
+  • Pilotage    : opportora status | logs | backup | update | rollback | sources | veille
+  • Clés        : complétez $APP_DIR/.env (LLM, SMTP, paiements, WhatsApp) puis « opportora restart »
   • GitHub      : ajoutez VPS_HOST, VPS_USER, VPS_SSH_KEY (clé affichée plus haut) pour le déploiement continu
 MSG

@@ -41,4 +41,4 @@ jobs:
         if: env.EXPO_TOKEN != ''
         run: npx eas-cli@latest build --platform ${{ github.event.inputs.platform || 'all' }} --profile production --non-interactive --no-wait
       - if: env.EXPO_TOKEN == ''
-        run: echo "Secret EXPO_TOKEN absent : builds EAS ignorés."
+        run: echo "Secret EXPO_TOKEN absent - builds EAS ignorés."

@@ -18,7 +18,7 @@ export default function RootLayout() {
       >
         <Stack.Screen name="index" options={{ headerShown: false }} />
         <Stack.Screen name="login" options={{ headerShown: false }} />
-        <Stack.Screen name="tenders/index" options={{ title: 'SikaTenders' }} />
+        <Stack.Screen name="tenders/index" options={{ title: 'Opportora' }} />
         <Stack.Screen name="tenders/[id]" options={{ title: '' }} />
         <Stack.Screen name="account" options={{ title: '' }} />
       </Stack>

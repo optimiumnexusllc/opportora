@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} — {{ settings.app_name }}{% endblock %}
+{% block content %}
+<section class="legal card" style="margin-top:28px">
+<h2>{{ title }}</h2>
+<p class="muted">Dernière mise à jour : {{ updated }}</p>
+{% if page == 'mentions' %}
+<h3>Éditeur</h3>
+<p>{{ settings.app_name }} est édité par <strong>{{ settings.company_legal_name }}</strong>, {{ settings.company_legal_form }}, {{ settings.company_registration }}.<br>
+Siège : {{ settings.company_address }}.<br>Contact : <a href="mailto:{{ settings.support_email }}">{{ settings.support_email }}</a>.<br>
+Directeur de la publication : {{ settings.publication_director }}.</p>
+<h3>Hébergement</h3><p>{{ settings.hosting_provider }}.</p>
+<h3>Propriété intellectuelle</h3>
+<p>La marque {{ settings.app_name }}, le logo, les textes et le logiciel de la plateforme appartiennent à {{ settings.company_legal_name }}. Les avis d'appels d'offres proviennent des portails officiels des acheteurs publics et des bailleurs ; ils restent la propriété de leurs auteurs et sont cités avec un lien vers la source.</p>
+<h3>Responsabilité</h3>
+<p>Les résumés et check-lists sont produits automatiquement pour faciliter la lecture. Seuls l'avis et le dossier d'appel d'offres officiels font foi : vérifiez-les toujours avant de soumettre une offre.</p>
+{% elif page == 'cgu' %}
+<h3>1. Objet</h3><p>Les présentes conditions régissent l'utilisation de {{ settings.app_name }}, service en ligne de veille des marchés publics et d'opportunités d'affaires, édité par {{ settings.company_legal_name }}.</p>
+<h3>2. Compte</h3><p>Le compte est ouvert au nom d'une entreprise. Les informations fournies doivent être exactes. Vous êtes responsable de la confidentialité de vos identifiants ; la double authentification est fortement recommandée.</p>
+<h3>3. Service</h3><p>{{ settings.app_name }} collecte chaque jour les avis publiés sur des portails publics, les analyse et vous envoie ceux qui correspondent à votre profil. Le service est une aide à la veille : il ne garantit ni l'exhaustivité des avis, ni l'attribution d'un marché. Seuls les documents officiels font foi.</p>
+<h3>4. Abonnement et paiement</h3><p>Le service est proposé par abonnement mensuel, après une période d'essai gratuite. Le prix est celui affiché au moment du paiement. L'abonnement est sans engagement : il prend fin à l'échéance s'il n'est pas renouvelé. Les paiements sont traités par des prestataires spécialisés (CinetPay, Paystack, Stripe) ; {{ settings.company_legal_name }} ne conserve aucune donnée de carte bancaire.</p>
+<h3>5. Mise en relation</h3><p>L'annuaire des partenaires est facultatif. Les entreprises qui y apparaissent l'ont choisi. Les échanges et accords entre entreprises relèvent de leur seule responsabilité.</p>
+<h3>6. Usage loyal</h3><p>Il est interdit d'extraire massivement les données du service, de le revendre, d'en contourner la sécurité ou de l'utiliser à des fins illicites. Tout manquement peut entraîner la suspension du compte.</p>
+<h3>7. Responsabilité</h3><p>{{ settings.company_legal_name }} met en œuvre les moyens raisonnables pour assurer la disponibilité et l'exactitude du service, sans obligation de résultat. Sa responsabilité est limitée au montant payé au titre des douze derniers mois.</p>
+<h3>8. Résiliation et suppression</h3><p>Vous pouvez supprimer votre compte à tout moment depuis la page Sécurité.</p>
+<h3>9. Droit applicable</h3><p>Les présentes conditions sont soumises au droit de l'État du Delaware, sans préjudice des dispositions impératives protectrices applicables dans le pays du client.</p>
+{% elif page == 'confidentialite' %}
+<h3>Responsable du traitement</h3><p>{{ settings.company_legal_name }}, {{ settings.company_address }} — <a href="mailto:{{ settings.support_email }}">{{ settings.support_email }}</a>.</p>
+<h3>Données traitées</h3><ul>
+<li>Compte : nom, e-mail, entreprise, pays, mot de passe (stocké uniquement sous forme chiffrée irréversible).</li>
+<li>Profil de veille : secteurs, mots-clés, pays, montants, canaux d'alerte (e-mail, WhatsApp, Telegram).</li>
+<li>Utilisation : appels d'offres suivis, demandes de mise en relation, connexions (date, adresse IP) pour la sécurité.</li>
+<li>Paiement : références de transaction ; les données de carte et de Mobile Money restent chez le prestataire de paiement.</li>
+<li>Application mobile : identifiant de notification push de l'appareil, si vous l'autorisez.</li></ul>
+<h3>Finalités et bases</h3><p>Fournir le service (contrat), sécuriser les comptes et prévenir la fraude (intérêt légitime), facturer (obligation légale), améliorer le service (intérêt légitime). Aucune donnée n'est vendue ni utilisée pour de la publicité ciblée.</p>
+<h3>Destinataires</h3><p>Prestataires techniques strictement nécessaires : hébergement, envoi d'e-mails, notifications, paiement, et fournisseur d'intelligence artificielle pour l'analyse des avis publics (qui ne reçoit pas vos données de compte). Dans l'annuaire des partenaires, seuls le nom, le pays, les secteurs et la présentation de votre entreprise sont visibles, et uniquement si vous l'avez choisi.</p>
+<h3>Transferts</h3><p>Le service étant opéré par une société américaine et utilisé dans de nombreux pays, des données peuvent être traitées hors de votre pays, avec des garanties contractuelles appropriées.</p>
+<h3>Conservation</h3><p>Pendant la durée du compte, puis suppression ; les journaux de sécurité sont conservés douze mois et les pièces comptables pendant la durée légale.</p>
+<h3>Sécurité</h3><p>Chiffrement des échanges (HTTPS), double authentification, sauvegardes chiffrées, journal d'audit, cloisonnement des données par entreprise.</p>
+<h3>Vos droits</h3><p>Accès, rectification, suppression, opposition et portabilité : depuis votre espace (profil, suppression du compte) ou par e-mail à {{ settings.support_email }}. Vous pouvez aussi saisir l'autorité de protection des données de votre pays.</p>
+{% endif %}
+<p class="muted" style="margin-top:24px">{{ 'This page is available in French; contact us for an English version.' if lang == 'en' else '' }}</p>
+</section>
+{% endblock %}

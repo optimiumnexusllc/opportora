@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installe DeerFlow (moteur d'analyse) sur le même VPS, joignable uniquement par les conteneurs SikaTenders.
+# Installe DeerFlow (moteur d'analyse) sur le même VPS, joignable uniquement par les conteneurs Opportora.
 set -euo pipefail
 DIR=/opt/deer-flow
 COMMIT=28143a34a77dc116a0b78dc1f37d955568eb189c
@@ -16,9 +16,9 @@ cat <<MSG
 DeerFlow tourne sur http://172.17.0.1:2026
 1. Ouvrez un tunnel :  ssh -L 2026:172.17.0.1:2026 deploy@<ip-du-vps>  puis http://localhost:2026
 2. Créez un compte, puis un jeton d'accès personnel (PAT).
-3. Dans /opt/sikatenders/.env :
-     SIKA_ANALYZER_MODE=deerflow
-     SIKA_DEERFLOW_URL=http://host.docker.internal:2026
-     SIKA_DEERFLOW_TOKEN=dfp_...
-4. Redémarrez : cd /opt/sikatenders && SIKA_IMAGE=\$(cat .current_image) docker compose -f docker-compose.prod.yml up -d
+3. Dans /opt/opportora/.env :
+     OPP_ANALYZER_MODE=deerflow
+     OPP_DEERFLOW_URL=http://host.docker.internal:2026
+     OPP_DEERFLOW_TOKEN=dfp_...
+4. Redémarrez : cd /opt/opportora && OPP_IMAGE=\$(cat .current_image) docker compose -f docker-compose.prod.yml up -d
 MSG

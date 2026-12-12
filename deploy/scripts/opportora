@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
-# sikactl — pilotage de la plateforme sur le serveur (installé dans /usr/local/bin par install.sh)
+# opportora — pilotage de la plateforme sur le serveur (installé dans /usr/local/bin par install.sh)
 set -euo pipefail
-APP_DIR=${SIKA_DIR:-/opt/sikatenders}
+APP_DIR=${OPP_DIR:-/opt/opportora}
 cd "$APP_DIR"
-export SIKA_IMAGE=${SIKA_IMAGE:-$(cat .current_image 2>/dev/null || echo "")}
+export OPP_IMAGE=${OPP_IMAGE:-$(cat .current_image 2>/dev/null || echo "")}
 C=(docker compose -f docker-compose.prod.yml --env-file .env)
-need_image() { [ -n "$SIKA_IMAGE" ] || { echo "Aucune version déployée (.current_image vide)."; exit 1; }; }
+need_image() { [ -n "$OPP_IMAGE" ] || { echo "Aucune version déployée (.current_image vide)."; exit 1; }; }
 
 case "${1:-help}" in
-  status)      need_image; "${C[@]}" ps; echo; echo "Version : $SIKA_IMAGE"; tail -5 .deploy_history 2>/dev/null || true ;;
+  status)      need_image; "${C[@]}" ps; echo; echo "Version : $OPP_IMAGE"; tail -5 .deploy_history 2>/dev/null || true ;;
   logs)        need_image; shift; "${C[@]}" logs -f --tail 200 "${@:-web}" ;;
   update)      shift; ./scripts/deploy.sh "${1:?image:tag ou « build »}" ;;
-  build)       # construit l'image depuis les sources locales (/opt/sikatenders/src) puis déploie
+  build)       # construit l'image depuis les sources locales (/opt/opportora/src) puis déploie
                git -C src pull --ff-only
-               tag="sikatenders:$(git -C src rev-parse --short=12 HEAD)"
+               tag="opportora:$(git -C src rev-parse --short=12 HEAD)"
                docker build --pull -t "$tag" --build-arg GIT_SHA="$(git -C src rev-parse HEAD)" src
                ./scripts/deploy.sh "$tag" ;;
   rollback)    prev=$(tail -2 .deploy_history | head -1 | awk '{print $2}')
@@ -25,10 +25,10 @@ case "${1:-help}" in
   sources)     need_image; shift; "${C[@]}" exec -T scheduler python -m app.check_sources "$@" ;;
   create-admin|reset-2fa|revoke-sessions)
                need_image; "${C[@]}" exec -T web python -m app.manage "$@" ;;
-  psql)        need_image; "${C[@]}" exec db psql -U sika -d sikatenders ;;
+  psql)        need_image; "${C[@]}" exec db psql -U opportora -d opportora ;;
   restart)     need_image; "${C[@]}" restart web scheduler ;;
   *) cat <<HELP
-Usage : sikactl <commande>
+Usage : opportora <commande>
   status                    état des services et version en ligne
   logs [web|scheduler|caddy|db]
   update <image:tag>        déployer une version (sauvegarde + migrations + retour arrière auto)

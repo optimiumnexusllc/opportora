@@ -1,5 +1,5 @@
 /**
- * Client de l'API SikaTenders.
+ * Client de l'API Opportora.
  * Sécurité : HTTPS obligatoire hors développement ; jeton d'accès (15 min) gardé en mémoire uniquement ;
  * jeton de rafraîchissement dans le trousseau chiffré du téléphone (Keychain iOS / Keystore Android),
  * avec rotation à chaque usage côté serveur.
@@ -7,7 +7,7 @@
 import Constants from 'expo-constants';
 import * as SecureStore from 'expo-secure-store';
 
-const REFRESH_KEY = 'sika.refresh_token';
+const REFRESH_KEY = 'opportora.refresh_token';
 const configured = (Constants.expoConfig?.extra as { apiUrl?: string } | undefined)?.apiUrl ?? '';
 export const API_URL = (process.env.EXPO_PUBLIC_API_URL || configured).replace(/\/$/, '');
 

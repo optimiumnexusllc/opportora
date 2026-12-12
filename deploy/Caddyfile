@@ -8,11 +8,11 @@
 	}
 }
 
-www.{$SIKA_DOMAIN} {
-	redir https://{$SIKA_DOMAIN}{uri} permanent
+www.{$OPP_DOMAIN} {
+	redir https://{$OPP_DOMAIN}{uri} permanent
 }
 
-{$SIKA_DOMAIN} {
+{$OPP_DOMAIN} {
 	encode zstd gzip
 
 	# Limite de taille des requêtes (aucun envoi de fichier sur la plateforme)

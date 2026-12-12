@@ -12,7 +12,7 @@ from .config import BASE_DIR, get_settings
 from .i18n import translator
 from .models import Company, Match
 
-log = logging.getLogger("sikatenders.notify")
+log = logging.getLogger("opportora.notify")
 _env = Environment(loader=FileSystemLoader(BASE_DIR / "templates"), autoescape=select_autoescape())
 
 

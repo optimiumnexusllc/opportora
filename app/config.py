@@ -1,4 +1,4 @@
-"""Configuration centrale de SikaTenders (variables d'environnement / fichier .env)."""
+"""Configuration centrale de Opportora (variables d'environnement / fichier .env)."""
 from functools import lru_cache
 from pathlib import Path
 
@@ -8,16 +8,26 @@ BASE_DIR = Path(__file__).resolve().parent
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_prefix="SIKA_", extra="ignore")
+    model_config = SettingsConfigDict(env_file=".env", env_prefix="OPP_", extra="ignore")
 
-    app_name: str = "SikaTenders"
+    app_name: str = "Opportora"
+    brand_accent: str = "or"  # partie du nom affichée en or dans le logo
+    tagline_fr: str = "L'or des marchés publics africains"
+    tagline_en: str = "Africa's tender opportunities, every morning"
+    company_legal_name: str = "OPTIMIUM NEXUS LLC"
+    company_legal_form: str = "Limited Liability Company de l'État du Delaware (États-Unis)"
+    company_registration: str = "Dossier Delaware n° 10548558"
+    company_address: str = "251 Little Falls Drive, Wilmington, DE 19808, États-Unis"
+    publication_director: str = "Esdras Dayiri"
+    hosting_provider: str = "à compléter : nom et adresse de l'hébergeur du serveur"
     base_url: str = "http://localhost:8000"
+    support_email: str = "support@opportora.com"
     secret_key: str = "change-me-en-production-avec-une-cle-de-48-caracteres-minimum"
     environment: str = "development"  # development | production
-    database_url: str = "sqlite:///./sikatenders.db"
+    database_url: str = "sqlite:///./opportora.db"
     timezone: str = "Africa/Abidjan"  # l'Afrique couvre UTC-1 à UTC+4 ; 06:07 GMT = matinée partout
     daily_run_hour: int = 6  # heure locale de la veille quotidienne
-    admin_email: str = "admin@sikatenders.com"
+    admin_email: str = "admin@opportora.com"
 
     # --- Moteur de collecte -------------------------------------------------
     # "http"        : collecteur rapide (httpx + sélecteurs CSS) pour portails simples
@@ -45,7 +55,7 @@ class Settings(BaseSettings):
     smtp_port: int = 587
     smtp_user: str = ""
     smtp_password: str = ""
-    smtp_from: str = "SikaTenders <alertes@sikatenders.com>"
+    smtp_from: str = "Opportora <alertes@opportora.com>"
     whatsapp_token: str = ""  # WhatsApp Cloud API (Meta)
     whatsapp_phone_id: str = ""
     telegram_bot_token: str = ""

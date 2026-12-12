@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
 <section><h2>{{ t('nav_security') }}</h2>
+{% if error == 'delete' %}<div class="alert err">{{ t('delete_error') }}</div>{% endif %}
 {% if error == 'code' %}<div class="alert err">{{ t('twofa_bad') }}</div>{% elif error == 'current' %}<div class="alert err">{{ t('bad_current') }}</div>{% elif error == 'weak' %}<div class="alert err">{{ t('weak_password') }}</div>{% endif %}
 <div class="card"><h3>{{ t('twofa_title') }}</h3>
 {% if user.totp_enabled %}
@@ -34,6 +35,16 @@
   <form method="post" action="/app/securite/deconnexion-partout">
     <input type="hidden" name="csrf_token" value="{{ csrf }}">
     <button class="btn ghost">{{ t('logout_everywhere') }}</button>
+  </form></div>
+<div class="card" style="margin-top:18px;border-color:#e3b5aa"><h3>{{ t('delete_title') }}</h3>
+  <p class="muted">{{ t('delete_explain') }}</p>
+  <form method="post" action="/app/securite/supprimer-compte">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <div class="grid g3">
+      <div class="row"><label>{{ t('current_password') }}</label><input type="password" name="password" autocomplete="current-password" required></div>
+      <div class="row"><label>{{ t('delete_confirm') }}</label><input name="confirm" required placeholder="{{ 'SUPPRIMER' if lang == 'fr' else 'DELETE' }}"></div>
+    </div>
+    <button class="btn" style="background:var(--red)">{{ t('delete_btn') }}</button>
   </form></div>
 </section>
 {% endblock %}

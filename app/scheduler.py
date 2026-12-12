@@ -19,7 +19,7 @@ async def main() -> None:
     sched.add_job(run_daily, CronTrigger(day_of_week="mon-sat", hour=s.daily_run_hour, minute=7),
                   id="veille-quotidienne", max_instances=1, coalesce=True, misfire_grace_time=3600)
     sched.start()
-    logging.getLogger("sikatenders").info("Planificateur actif : veille à %02d:07 (%s)", s.daily_run_hour, s.timezone)
+    logging.getLogger("opportora").info("Planificateur actif : veille à %02d:07 (%s)", s.daily_run_hour, s.timezone)
     await asyncio.Event().wait()
 
 

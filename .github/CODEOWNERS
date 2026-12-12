@@ -1,0 +1,7 @@
+# Toute modification passe par la revue du propriétaire du dépôt
+*                     @optimiumnexusllc
+/deploy/              @optimiumnexusllc
+/.github/workflows/   @optimiumnexusllc
+/app/security.py      @optimiumnexusllc
+/app/auth.py          @optimiumnexusllc
+/app/billing.py       @optimiumnexusllc

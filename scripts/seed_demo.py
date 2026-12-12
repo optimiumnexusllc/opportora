@@ -1,6 +1,6 @@
 """Crée une entreprise de démonstration et quelques appels d'offres fictifs (pour tester l'interface).
 
-    python -m scripts.seed_demo   →  connexion : demo@sikatenders.com / Demo-SikaTenders-2027
+    python -m scripts.seed_demo   →  connexion : demo@opportora.com / Demo-Opportora-2027
 """
 import asyncio
 from datetime import UTC, datetime, timedelta
@@ -33,11 +33,11 @@ DEMO = [
 def main():
     init_db()
     with SessionLocal() as db:
-        if not db.scalar(select(User).where(User.email == "demo@sikatenders.com")):
+        if not db.scalar(select(User).where(User.email == "demo@opportora.com")):
             c = Company(name="Demo Informatique SARL", country="CI", sectors=["informatique", "energie"],
                         keywords=["réseau", "serveur"], target_countries=["CI", "SN"], notify_email="")
             db.add_all([c, billing.start_trial(c),
-                        User(email="demo@sikatenders.com", password_hash=hash_password("Demo-SikaTenders-2027"), company=c)])
+                        User(email="demo@opportora.com", password_hash=hash_password("Demo-Opportora-2027"), company=c)])
             db.commit()
         tenders = asyncio.run(store_and_analyze(db, DEMO))
         print(match_and_deliver(db, tenders, send=False))

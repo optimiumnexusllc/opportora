@@ -1,4 +1,4 @@
-"""Commandes d'exploitation (exécutées dans le conteneur par sikactl).
+"""Commandes d'exploitation (exécutées dans le conteneur par opportora).
 
     python -m app.manage create-admin admin@exemple.com [--country CI] [--company "Opérateur"]
     python -m app.manage reset-2fa utilisateur@exemple.com

@@ -10,7 +10,7 @@ COMPOSE=(docker compose -f docker-compose.prod.yml --env-file .env)
 log() { printf '\033[1;34m[deploy %s]\033[0m %s\n' "$(date -u +%H:%M:%S)" "$*"; }
 
 log "Image : $NEW_IMAGE (précédente : ${PREV_IMAGE:-aucune})"
-export SIKA_IMAGE=$NEW_IMAGE
+export OPP_IMAGE=$NEW_IMAGE
 if [[ "$NEW_IMAGE" == */* ]]; then "${COMPOSE[@]}" pull web scheduler; fi  # image locale : pas de pull
 "${COMPOSE[@]}" up -d db redis
 if [ -n "$PREV_IMAGE" ]; then log "Sauvegarde avant migration"; ./scripts/backup.sh pre-deploy; fi
@@ -40,7 +40,7 @@ log "✖ Contrôle de santé en échec"
 "${COMPOSE[@]}" logs --tail 80 web || true
 if [ -n "$PREV_IMAGE" ]; then
   log "Retour à $PREV_IMAGE (les migrations déjà appliquées restent : elles doivent être rétrocompatibles)"
-  export SIKA_IMAGE=$PREV_IMAGE
+  export OPP_IMAGE=$PREV_IMAGE
   "${COMPOSE[@]}" up -d web scheduler
 fi
 exit 1

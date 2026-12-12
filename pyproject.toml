@@ -1,5 +1,5 @@
 [project]
-name = "sikatenders"
+name = "opportora"
 version = "2.0.0"
 description = "Veille des marchés publics africains pour les PME (Browser-Use + DeerFlow)"
 requires-python = ">=3.11"

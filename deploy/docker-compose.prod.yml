@@ -1,10 +1,10 @@
-# Pile de production SikaTenders — gérée par sikactl / deploy.sh (SIKA_IMAGE doit être défini).
+# Pile de production Opportora — gérée par opportora / deploy.sh (OPP_IMAGE doit être défini).
 #
 # Réseaux :
 #   edge    : Caddy ↔ web (seul Caddy publie des ports : 80/443)
 #   data    : web, scheduler ↔ PostgreSQL, Redis — réseau interne, SANS accès à Internet
 #   egress  : web, scheduler → Internet (portails, paiements, e-mails, DeerFlow sur l'hôte)
-name: sikatenders
+name: opportora
 
 x-hardening: &hardening
   security_opt: ["no-new-privileges:true"]
@@ -14,12 +14,12 @@ x-hardening: &hardening
 
 x-app: &app
   <<: *hardening
-  image: ${SIKA_IMAGE:?SIKA_IMAGE manquant}
+  image: ${OPP_IMAGE:?OPP_IMAGE manquant}
   env_file: .env
   environment:
-    SIKA_ENVIRONMENT: production
-    SIKA_DATABASE_URL: postgresql+psycopg://sika:${POSTGRES_PASSWORD}@db:5432/sikatenders
-    SIKA_REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+    OPP_ENVIRONMENT: production
+    OPP_DATABASE_URL: postgresql+psycopg://opportora:${POSTGRES_PASSWORD}@db:5432/opportora
+    OPP_REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
   extra_hosts: ["host.docker.internal:host-gateway"]
   depends_on:
     db: {condition: service_healthy}
@@ -32,14 +32,14 @@ services:
     image: postgres:16-alpine
     cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
     environment:
-      POSTGRES_DB: sikatenders
-      POSTGRES_USER: sika
+      POSTGRES_DB: opportora
+      POSTGRES_USER: opportora
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD manquant}
       POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
     volumes: [pgdata:/var/lib/postgresql/data]
     networks: [data]
     shm_size: 256mb
-    healthcheck: {test: ["CMD-SHELL", "pg_isready -U sika -d sikatenders"], interval: 5s, retries: 20}
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -U opportora -d opportora"], interval: 5s, retries: 20}
 
   redis:
     <<: *hardening
@@ -74,8 +74,8 @@ services:
     cap_add: [NET_BIND_SERVICE]
     ports: ["80:80", "443:443", "443:443/udp"]
     environment:
-      SIKA_DOMAIN: ${SIKA_DOMAIN:?SIKA_DOMAIN manquant}
-      ACME_EMAIL: ${ACME_EMAIL:-admin@sikatenders.com}
+      OPP_DOMAIN: ${OPP_DOMAIN:?OPP_DOMAIN manquant}
+      ACME_EMAIL: ${ACME_EMAIL:-admin@opportora.com}
       ADMIN_ALLOW_IPS: ${ADMIN_ALLOW_IPS:-0.0.0.0/0 ::/0}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro

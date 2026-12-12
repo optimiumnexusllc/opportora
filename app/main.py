@@ -1,8 +1,7 @@
-"""Application web + API de SikaTenders (FastAPI)."""
+"""Application web + API de Opportora (FastAPI)."""
 from __future__ import annotations
 
 import logging
-import re
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 
@@ -44,7 +43,7 @@ from .security import (
     verify_totp,
 )
 
-log = logging.getLogger("sikatenders")
+log = logging.getLogger("opportora")
 settings = get_settings()
 
 
@@ -52,8 +51,10 @@ settings = get_settings()
 async def lifespan(app: FastAPI):
     logging.basicConfig(level=settings.log_level, format="%(asctime)s %(name)s %(levelname)s %(message)s")
     if settings.environment == "production":
-        if "change-me" in settings.secret_key or len(settings.secret_key) < 32:
-            raise RuntimeError("SIKA_SECRET_KEY doit être une chaîne aléatoire d'au moins 32 caractères")
+        weak = ("change-me", "remplacez", "changez", "example", "secret")
+        if any(w in settings.secret_key.lower() for w in weak) or len(set(settings.secret_key)) < 12 \
+                or len(settings.secret_key) < 32:
+            raise RuntimeError("OPP_SECRET_KEY doit être une chaîne aléatoire d'au moins 32 caractères")
     else:
         init_db()  # en production, le schéma est géré par les migrations Alembic
     if settings.sentry_dsn:
@@ -86,11 +87,15 @@ templates = Jinja2Templates(directory=BASE_DIR / "templates")
 templates.env.globals.update(settings=settings, COUNTRIES=COUNTRIES, REGIONS=REGIONS, PLANS=billing.PLANS,
                              SECTOR_CODES=list(SECTORS), sector_label=sector_label, price_for=billing.price_for,
                              country_name=country_name, WORLD=world)
-def brand_parts(name: str | None = None) -> tuple[str, str]:
-    """« SikaTenders » → (« Sika », « Tenders ») pour le logo bicolore ; nom de marque modifiable par SIKA_APP_NAME."""
+def brand_parts(name: str | None = None, accent: str | None = None) -> tuple[str, str, str]:
+    """Logo en trois parties : « Opportora » → (« Opp », « or », « tora ») — l'or mis en valeur.
+    Nom modifiable par OPP_APP_NAME, partie dorée par OPP_BRAND_ACCENT."""
     name = name or settings.app_name
-    m = re.match(r"^(.+?)([A-Z][^A-Z]*)$", name)
-    return (m.group(1), m.group(2)) if m and m.group(1) else (name, "")
+    accent = settings.brand_accent if accent is None else accent
+    i = name.lower().find(accent.lower()) if accent else -1
+    if i < 0:
+        return name, "", ""
+    return name[:i], name[i:i + len(accent)], name[i + len(accent):]
 
 
 templates.env.globals["brand"] = brand_parts()
@@ -611,7 +616,7 @@ def _login_response(user: User) -> RedirectResponse:
     r = RedirectResponse("/app", status_code=303)
     r.set_cookie(session_cookie_name(), auth.create_session_token(user), httponly=True, samesite="lax",
                  max_age=settings.session_hours * 3600, secure=settings.base_url.startswith("https"), path="/")
-    r.delete_cookie("sika_2fa")
+    r.delete_cookie("opp_2fa")
     return r
 
 
@@ -659,7 +664,7 @@ def web_login(request: Request, email: str = Form(...), password: str = Form(...
         return page(request, "login.html", error=exc.detail)
     if user.totp_enabled:
         r = RedirectResponse("/connexion/2fa", status_code=303)
-        r.set_cookie("sika_2fa", auth.create_pending_2fa_token(user), httponly=True, samesite="strict", max_age=300,
+        r.set_cookie("opp_2fa", auth.create_pending_2fa_token(user), httponly=True, samesite="strict", max_age=300,
                      secure=settings.base_url.startswith("https"))
         return r
     audit(db, "login", request, user, channel="web")
@@ -674,7 +679,7 @@ def web_2fa_form(request: Request):
 @app.post("/connexion/2fa", dependencies=CSRF)
 def web_2fa(request: Request, code: str = Form(...), db: Session = Depends(get_db)):
     try:
-        user = auth.user_from_token(db, request.cookies.get("sika_2fa", ""), "2fa")
+        user = auth.user_from_token(db, request.cookies.get("opp_2fa", ""), "2fa")
         check_second_factor(db, request, user, code)
     except HTTPException as exc:
         return page(request, "login_2fa.html", error=exc.detail)
@@ -847,6 +852,20 @@ async def web_checkout(request: Request, plan: str = Form(...), db: Session = De
     return RedirectResponse(url, status_code=303)
 
 
+# ------------------------------------------------------------------ Pages légales ---
+
+LEGAL_PAGES = {"mentions-legales": ("mentions", "Mentions légales"), "cgu": ("cgu", "Conditions générales d'utilisation"),
+               "confidentialite": ("confidentialite", "Politique de confidentialité")}
+
+
+@app.get("/mentions-legales", response_class=HTMLResponse)
+@app.get("/cgu", response_class=HTMLResponse)
+@app.get("/confidentialite", response_class=HTMLResponse)
+def web_legal(request: Request, db: Session = Depends(get_db)):
+    key, title = LEGAL_PAGES[request.url.path.strip("/")]
+    return page(request, "legal.html", _web_user(request, db), page=key, title=title, updated="12/12/2026")
+
+
 # ------------------------------------------------------------ Sécurité du compte ---
 
 @app.get("/app/securite", response_class=HTMLResponse)
@@ -917,3 +936,44 @@ def web_logout_everywhere(request: Request, db: Session = Depends(get_db)):
 from .admin import router as admin_router  # noqa: E402  (après la définition de page())
 
 app.include_router(admin_router)
+
+
+@app.post("/app/securite/supprimer-compte", dependencies=CSRF)
+def web_delete_account(request: Request, password: str = Form(...), confirm: str = Form(""), db: Session = Depends(get_db)):
+    """Suppression du compte par l'utilisateur (exigence des stores et des lois sur les données personnelles).
+    Dernier utilisateur de l'entreprise : les données de l'entreprise sont effacées ; les paiements sont
+    conservés pour la comptabilité, sans lien avec une personne."""
+    user = _web_user(request, db)
+    if not user:
+        return RedirectResponse("/connexion", status_code=303)
+    rate_limit(request, f"delete:{user.id}", 5, 3600)
+    if confirm.strip().upper() not in ("SUPPRIMER", "DELETE") or not verify_password(password, user.password_hash):
+        return RedirectResponse("/app/securite?error=delete", status_code=303)
+    delete_user_account(db, user, request)
+    r = RedirectResponse("/?compte=supprime", status_code=303)
+    r.delete_cookie(session_cookie_name(), path="/", secure=settings.base_url.startswith("https"), httponly=True,
+                    samesite="lax")
+    return r
+
+
+def delete_user_account(db: Session, user: User, request: Request | None = None) -> None:
+    from sqlalchemy import delete, or_
+
+    from .models import DeviceToken, RefreshToken, Subscription
+
+    company = db.get(Company, user.company_id)
+    audit(db, "account_deleted", request, user, target=f"company:{company.id}")
+    others = db.scalar(select(func.count(User.id)).where(User.company_id == company.id, User.id != user.id))
+    db.execute(delete(DeviceToken).where(DeviceToken.user_id == user.id))
+    db.execute(delete(RefreshToken).where(RefreshToken.user_id == user.id))
+    db.delete(user)
+    if not others:
+        db.execute(delete(Match).where(Match.company_id == company.id))
+        db.execute(delete(PartnerRequest).where(or_(PartnerRequest.from_company_id == company.id,
+                                                    PartnerRequest.to_company_id == company.id)))
+        db.execute(delete(Subscription).where(Subscription.company_id == company.id))
+        company.name, company.notify_email, company.notify_whatsapp, company.notify_telegram_chat = "(supprimée)", "", "", ""
+        company.keywords, company.excluded_keywords, company.sectors, company.target_countries = [], [], [], []
+        company.partnership_offer, company.website, company.open_to_partnership, company.suspended = "", "", False, True
+        company.rccm = ""
+    db.commit()

@@ -19,13 +19,13 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from .config import get_settings
 
-log = logging.getLogger("sikatenders.security")
+log = logging.getLogger("opportora.security")
 
 # ------------------------------------------------------------------ mots de passe ---
 PBKDF2_ITERATIONS = 600_000  # recommandation OWASP pour PBKDF2-HMAC-SHA256
 COMMON_PASSWORDS = {
     "password", "password1", "password123", "motdepasse", "motdepasse1", "azerty123", "qwerty123", "123456789",
-    "1234567890", "12345678910", "iloveyou", "admin123", "welcome1", "bienvenue", "sikatenders", "abidjan2026",
+    "1234567890", "12345678910", "iloveyou", "admin123", "welcome1", "bienvenue", "opportora", "abidjan2026",
 }
 
 
@@ -71,7 +71,7 @@ def password_problem(password: str, email: str = "") -> str | None:
 
 # ------------------------------------------------------------ chiffrement des secrets ---
 def _fernet() -> Fernet:
-    key = hashlib.sha256(("sika-fernet:" + get_settings().secret_key).encode()).digest()
+    key = hashlib.sha256(("opportora-fernet:" + get_settings().secret_key).encode()).digest()
     return Fernet(base64.urlsafe_b64encode(key))
 
 
@@ -198,7 +198,7 @@ def client_ip(request: Request) -> str:
 
 
 # --------------------------------------------------------------------------- CSRF ---
-CSRF_COOKIE = "sika_csrf"
+CSRF_COOKIE = "opp_csrf"
 
 
 def csrf_token(request: Request) -> str:

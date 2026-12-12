@@ -57,7 +57,7 @@ def test_full_flow():
         # Pages web
         assert "Chaque matin" in client.get("/").text
         assert "Every morning" in client.get("/?lang=en").text
-        client.cookies.set("sika_session", h["Authorization"].split()[1])
+        client.cookies.set("opp_session", h["Authorization"].split()[1])
         dash = client.get("/app")
         assert dash.status_code == 200 and "serveurs" in dash.text
         assert "Check-list" in client.get(f"/app/ao/{items[0]['id']}").text

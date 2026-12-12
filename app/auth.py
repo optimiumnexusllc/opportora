@@ -16,12 +16,12 @@ from .models import RefreshToken, User
 from .security import hash_password, verify_password  # noqa: F401  (réexportés)
 
 ALGO = "HS256"
-ISSUER = "sikatenders"
+ISSUER = "opportora"
 
 
 def session_cookie_name() -> str:
     # Préfixe __Host- en HTTPS : cookie lié au domaine exact, impossible à poser depuis un sous-domaine
-    return "__Host-sika_session" if get_settings().base_url.startswith("https") else "sika_session"
+    return "__Host-opp_session" if get_settings().base_url.startswith("https") else "opp_session"
 
 
 def _encode(payload: dict, minutes: int) -> str:

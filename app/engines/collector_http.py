@@ -18,7 +18,7 @@ TENDER_HINT = re.compile(
     r"tender|invitation (to|for) (bid|tender)|request for (proposals?|quotations?|bids|expressions? of interest)|"
     r"\brfp\b|\brfq\b|\beoi\b|\bitb\b|procurement notice|concurso|anuncio de concurso|convite)"
 )
-HEADERS = {"User-Agent": "SikaTendersBot/1.0 (+https://sikatenders.com/bot; veille marches publics)"}
+HEADERS = {"User-Agent": "OpportoraBot/1.0 (+https://opportora.com/bot; veille marches publics)"}
 
 
 class HttpCollector:

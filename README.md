@@ -1,11 +1,35 @@
-# SikaTenders — veille des marchés publics pour les PME africaines
+<p align="center">
+  <img src="app/static/favicon.svg" width="72" alt="">
+</p>
 
-Chaque matin, SikaTenders lit les appels d'offres publiés en Afrique, sur plus de 70 sources :
+<h1 align="center">Opp<span>or</span>tora</h1>
+
+<p align="center"><strong>L'or des marchés publics africains</strong><br>
+<em>Africa's tender opportunities, every morning.</em></p>
+
+<p align="center">
+  <a href="../../actions/workflows/deploy.yml"><img src="../../actions/workflows/deploy.yml/badge.svg" alt="Déploiement"></a>
+  <a href="../../actions/workflows/security.yml"><img src="../../actions/workflows/security.yml/badge.svg" alt="Sécurité"></a>
+  <a href="../../actions/workflows/mobile.yml"><img src="../../actions/workflows/mobile.yml/badge.svg" alt="Application mobile"></a>
+</p>
+
+Opportora est une plateforme SaaS de veille des appels d'offres, éditée par **OPTIMIUM NEXUS LLC**.
+
+Chaque matin, Opportora lit les appels d'offres publiés en Afrique, sur plus de 70 sources :
 - les portails officiels des **54 pays** ;
 - les communautés régionales (CEDEAO, EAC, SADC, COMESA…) ;
 - les bailleurs (Banque mondiale, BAD, ONU, BCEAO, BOAD, BEAC…).
 
-Pour chaque PME abonnée, la plateforme ne garde que les avis qui correspondent à son métier. Elle lui envoie un **résumé** et la **check-list des pièces à fournir**, en français ou en anglais, par e-mail, WhatsApp ou Telegram. Chaque entreprise paie un abonnement mensuel par Mobile Money ou par carte.
+Pour chaque entreprise abonnée, africaine ou étrangère, la plateforme ne garde que les opportunités qui correspondent à son métier. Elle lui envoie un **résumé** et la **check-list des pièces à fournir**, en français ou en anglais, par e-mail, WhatsApp, Telegram ou notification mobile. Elle met aussi en relation les entreprises locales et étrangères qui veulent répondre ensemble.
+
+| Pour qui | Ce qu'Opportora apporte |
+|---|---|
+| PME africaines | Les marchés de leur pays, de leur région et des bailleurs, sans passer des heures sur les portails |
+| Entreprises étrangères | Les marchés réellement ouverts aux étrangers, les démarches propres aux soumissionnaires étrangers, des partenaires locaux |
+| Bureaux d'études et consultants | Les appels à manifestation d'intérêt des bailleurs (Banque mondiale, BAD, ONU) |
+
+> 📘 **Mettre la plateforme en service :** suivez [docs/MISE_EN_SERVICE.md](docs/MISE_EN_SERVICE.md), pas à pas.
+> 🔐 **Sécurité :** [SECURITY.md](SECURITY.md).
 
 ## Ouverture internationale
 
@@ -62,7 +86,7 @@ Browser-Use et DeerFlow sont tous deux sous licence MIT et utilisés comme moteu
 | **Portail client** | `app/templates/` (FR/EN) | Inscription, tableau de bord, fiches d'appels d'offres, profil, partenaires, abonnement, sécurité du compte |
 | **Console d'administration** | `/admin` (`app/admin.py`) | Indicateurs, entreprises (formule, prolongation, suspension), utilisateurs (2FA, sessions), appels d'offres, sources et veille, paiements, partenariats, journal d'audit |
 | **Application mobile** | `mobile/` (Expo, Android et iOS) | Alertes push, liste et fiches des appels d'offres, suivi des candidatures |
-| **Exploitation** | `install.sh`, `deploy/`, `.github/workflows/` | Installation en une commande, `sikactl`, déploiement continu avec retour arrière, sauvegardes chiffrées |
+| **Exploitation** | `install.sh`, `deploy/`, `.github/workflows/` | Installation en une commande, `opportora`, déploiement continu avec retour arrière, sauvegardes chiffrées |
 
 La sécurité est détaillée dans [SECURITY.md](SECURITY.md).
 
@@ -70,8 +94,8 @@ La sécurité est détaillée dans [SECURITY.md](SECURITY.md).
 
 ```bash
 python -m venv .venv && . .venv/bin/activate
-make install test        # 23 tests
-make demo run            # http://localhost:8000 — demo@sikatenders.com / Demo-SikaTenders-2027
+make install test        # 27 tests
+make demo run            # http://localhost:8000 — demo@opportora.com / Demo-Opportora-2027
 make veille s="worldbank-africa za-etenders"
 ```
 
@@ -81,7 +105,7 @@ Il faut un VPS Ubuntu 24.04 avec 4 Go de RAM au minimum (8 Go avec DeerFlow) et 
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/<compte>/<depot>/main/install.sh -o install.sh
-sudo bash install.sh --domain sikatenders.com --email vous@exemple.com --repo <compte>/<depot> \
+sudo bash install.sh --domain opportora.com --email vous@exemple.com --repo <compte>/<depot> \
      --token <jeton GitHub en lecture si le dépôt est privé> --admin-ips "<votre IP>/32" [--with-deerflow]
 ```
 
@@ -100,7 +124,7 @@ Il indique ensuite la configuration DNS et les secrets GitHub à créer. On peut
 3. Déploiement : sauvegarde chiffrée, migrations, redémarrage, contrôle de santé.
 4. **Retour automatique à la version précédente** si le contrôle échoue.
 
-| Commande `sikactl` | Effet |
+| Commande `opportora` | Effet |
 |---|---|
 | `status` · `logs [service]` | État et journaux |
 | `update <image>` · `build` · `rollback` | Mise à jour, reconstruction locale, retour arrière |
@@ -114,10 +138,15 @@ Il indique ensuite la configuration DNS et les secrets GitHub à créer. On peut
    - Les sources marquées `verified: false` sont à confirmer : les adresses des portails changent souvent.
    - Les pays sans portail connu sont désactivés (`enabled: false`) en attendant une adresse.
    - En attendant, ils restent couverts par la Banque mondiale, la BAD et l'ONU.
-2. **Conditions d'utilisation.** Respectez celles de chaque portail. Le robot s'identifie (`SikaTendersBot`), ne lit que des pages publiques et ne se connecte à aucun compte.
+2. **Conditions d'utilisation.** Respectez celles de chaque portail. Le robot s'identifie (`OpportoraBot`), ne lit que des pages publiques et ne se connecte à aucun compte.
 3. **Paiements.** Vérifiez dans la documentation de CinetPay le calcul de la signature `x-token`. Le code revérifie de toute façon chaque paiement auprès du prestataire avant d'activer un abonnement.
 4. **WhatsApp.** Pour écrire à un client au-delà de 24 heures après son dernier message, il faut un modèle de message approuvé par Meta.
 5. **Données personnelles.** Déclarez le traitement auprès de l'autorité du pays où la société est établie, et publiez des CGU et une politique de confidentialité.
+
+## Licence
+
+Logiciel propriétaire © 2026 OPTIMIUM NEXUS LLC, tous droits réservés (voir [LICENSE](LICENSE)).
+Opportora s'appuie sur des logiciels libres, dont Browser-Use et DeerFlow (licence MIT) : leurs licences sont respectées.
 
 ## Formules (`app/billing.py`)
 

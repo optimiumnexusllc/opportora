@@ -1,6 +1,7 @@
 <!doctype html><html lang="{{ lang }}"><body style="margin:0;background:#fbf8f1;font-family:Segoe UI,Arial,sans-serif;color:#16201b">
 <div style="max-width:640px;margin:0 auto;padding:24px">
-<div style="font-family:Georgia,serif;font-size:24px;font-weight:700">{{ settings.app_name }}</div>
+<div style="font-family:Georgia,serif;font-size:24px;font-weight:700">Opp<span style="color:#b8860b">or</span>tora</div>
+<div style="color:#5d6b63;font-size:13px;margin-bottom:12px">{{ settings.tagline_fr if lang == 'fr' else settings.tagline_en }}</div>
 <p>{{ t('email_hello', name=company.name|e, n=matches|length)|safe }}</p>
 {% for m in matches %}{% set tn = m.tender %}
 <div style="background:#fff;border:1px solid #e6dfd0;border-radius:10px;padding:18px;margin-bottom:14px">
