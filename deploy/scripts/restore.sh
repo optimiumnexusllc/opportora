@@ -1,16 +1,29 @@
 #!/usr/bin/env bash
-# Restauration : ./scripts/restore.sh backups/opportora-AAAAMMJJ-HHMMSS-daily.sql.gz.enc
-set -euo pipefail
-cd "$(dirname "$0")/.."
-FILE=${1:?usage: restore.sh <fichier.sql.gz.enc>}
-PASS=$(grep -E "^BACKUP_PASSPHRASE=" .env | cut -d= -f2-)
-[ -f "$FILE.sha256" ] && sha256sum -c "$FILE.sha256"
-read -r -p "Remplacer TOUTES les données actuelles par $FILE ? Tapez OUI : " ok
-[ "$ok" = "OUI" ] || exit 1
-export OPP_IMAGE=${OPP_IMAGE:-$(cat .current_image)}
-C=(docker compose -f docker-compose.prod.yml --env-file .env)
-"${C[@]}" stop web scheduler
-"${C[@]}" exec -T db psql -U opportora -d postgres -c "DROP DATABASE IF EXISTS opportora WITH (FORCE);" -c "CREATE DATABASE opportora OWNER opportora;"
-openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass "pass:$PASS" -in "$FILE" | gunzip | "${C[@]}" exec -T db psql -U opportora -d opportora -q
-"${C[@]}" start web scheduler
-echo "Restauration terminée."
+# Restauration d'une sauvegarde chiffrée (la base actuelle est d'abord sauvegardée) :
+#   restore.sh <fichier.sql.gz.enc> [--yes]
+set -Eeuo pipefail
+HERE=$(cd "$(dirname "$0")" && pwd)
+export OPP_DIR=${OPP_DIR:-$(cd "$HERE/.." && pwd)}
+# shellcheck source=lib.sh
+. "$HERE/lib.sh"
+cd "$OPP_DIR"
+FILE="" YES=0
+for a in "$@"; do case "$a" in --yes|-y) YES=1 ;; *) FILE=$a ;; esac; done
+[ -n "$FILE" ] || FILE=$(find backups -maxdepth 1 -name 'opportora-*.sql.gz.enc' -printf '%T@ %p\n' 2>/dev/null | sort -rn | head -1 | cut -d' ' -f2-)
+[ -f "$FILE" ] || die "Sauvegarde introuvable : ${FILE:-aucune dans backups/}"
+PASS=$(get_kv .env BACKUP_PASSPHRASE)
+[ -f "$FILE.sha256" ] && { sha256sum -c --quiet "$FILE.sha256" || die "Empreinte invalide : fichier altéré"; }
+openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass fd:3 -in "$FILE" 3<<<"$PASS" | gunzip -t \
+  || die "Impossible de déchiffrer $FILE (phrase BACKUP_PASSPHRASE différente ?)"
+if [ "$YES" != 1 ]; then
+  read -r -p "Remplacer TOUTES les données actuelles par $FILE ? Tapez OUI : " answer
+  [ "$answer" = "OUI" ] || die "Restauration annulée."
+fi
+"$HERE/backup.sh" before-restore
+compose stop web scheduler
+compose exec -T db psql -q -U opportora -d postgres -c "DROP DATABASE IF EXISTS opportora WITH (FORCE);" -c "CREATE DATABASE opportora OWNER opportora;"
+openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass fd:3 -in "$FILE" 3<<<"$PASS" | gunzip \
+  | compose exec -T db psql -q -v ON_ERROR_STOP=1 -U opportora -d opportora >/dev/null
+compose run --rm --no-deps web alembic upgrade head
+compose start web scheduler
+ok "Restauration terminée : $FILE"

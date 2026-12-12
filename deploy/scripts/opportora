@@ -1,46 +1,491 @@
 #!/usr/bin/env bash
-# opportora — pilotage de la plateforme sur le serveur (installé dans /usr/local/bin par install.sh)
-set -euo pipefail
-APP_DIR=${OPP_DIR:-/opt/opportora}
-cd "$APP_DIR"
+# =============================================================================
+#  opportora — pilotage de la plateforme sur le serveur (installé par install.sh dans /usr/local/bin)
+#  « opportora help » pour la liste des commandes.
+# =============================================================================
+set -Eeuo pipefail
+REAL=$(readlink -f "${BASH_SOURCE[0]}")
+HERE=$(dirname "$REAL")
+export OPP_DIR=${OPP_DIR:-$(cd "$HERE/.." && pwd)}
+# shellcheck source=lib.sh
+. "$HERE/lib.sh"
+cd "$OPP_DIR" 2>/dev/null || die "Opportora n'est pas installé dans $OPP_DIR"
+load_conf
+ENV=$OPP_DIR/.env
 export OPP_IMAGE=${OPP_IMAGE:-$(cat .current_image 2>/dev/null || echo "")}
-C=(docker compose -f docker-compose.prod.yml --env-file .env)
-need_image() { [ -n "$OPP_IMAGE" ] || { echo "Aucune version déployée (.current_image vide)."; exit 1; }; }
+
+need_image() { [ -n "$OPP_IMAGE" ] || die "Aucune version déployée. Lancez : opportora update"; }
+need_root() {  # relance la commande en root (règle sudo installée pour le compte deploy)
+  [ "$(id -u)" = 0 ] && return 0
+  local bin=/usr/local/bin/opportora; [ -x "$bin" ] || bin=$REAL
+  exec sudo "$bin" "$@"
+}
+as_deploy() {  # les opérations sur les fichiers de l'installation se font sous le compte propriétaire « deploy »
+  if [ "$(id -u)" = 0 ] && id deploy >/dev/null 2>&1 && [ "$(stat -c %U "$OPP_DIR")" = deploy ]; then
+    exec sudo -u deploy env OPP_DIR="$OPP_DIR" "$REAL" "$@"
+  fi
+}
+current_sha() { awk 'END {print $3}' .deploy_history 2>/dev/null | grep -E '^[0-9a-f]{40}$' || git -C src rev-parse HEAD 2>/dev/null || true; }
+mask() { local v=$1; [ ${#v} -le 8 ] && printf '••••' || printf '%s••••%s' "${v:0:4}" "${v: -2}"; }
+
+# ------------------------------------------------------------------------- mise à jour ---
+cmd_update() {
+  local ref=$OPP_REF image="" force=0 auto=0 yes=0
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --ref) ref=$2; shift 2 ;; --image) image=$2; shift 2 ;; --force) force=1; shift ;;
+      --auto) auto=1; shift ;; --yes|-y) yes=1; shift ;;
+      *) image=$1; shift ;;  # compatibilité : « opportora update <image> »
+    esac
+  done
+  exec 8>"$OPP_DIR/.update.lock"; flock -n 8 || die "Une mise à jour est déjà en cours."
+  [ -d src/.git ] || git_auth clone -q "https://github.com/$OPP_REPO.git" src
+  git config --global --add safe.directory "$OPP_DIR/src" 2>/dev/null || true
+  git_auth -C src fetch -q --tags --force origin || die "Impossible de joindre GitHub ($OPP_REPO)."
+  git_auth -C src fetch -q origin "$ref" 2>/dev/null || true
+  local target
+  target=$(git -C src rev-parse -q --verify "origin/$ref^{commit}" 2>/dev/null || git -C src rev-parse -q --verify "$ref^{commit}" 2>/dev/null) \
+    || die "Version introuvable : $ref"
+  local deployed; deployed=$(current_sha)
+
+  if [ "$auto" = 1 ]; then  # mise à jour automatique : seulement des versions validées par la CI, jamais deux fois un échec
+    [ "$target" = "$deployed" ] && { info "$(date -u +%FT%TZ) déjà à jour (${target:0:12})"; return 0; }
+    [ "$target" = "$(cat .failed_sha 2>/dev/null)" ] && { info "${target:0:12} a échoué précédemment : ignorée."; return 0; }
+    if ! ci_passed "$target"; then info "$(date -u +%FT%TZ) ${target:0:12} pas encore validée par la CI : on attend."; return 0; fi
+  elif [ "$target" = "$deployed" ] && [ -z "$image" ] && [ "$force" = 0 ]; then
+    ok "Déjà à jour : $(git -C src log -1 --format='%h — %s' "$target")"; return 0
+  elif [ -z "$image" ] && [ "$force" = 0 ]; then
+    local rc=0; ci_passed "$target" || rc=$?
+    if [ "$rc" = 1 ]; then
+      die "Les vérifications GitHub de ${target:0:12} ne sont pas toutes réussies. Forcez avec --force si vous savez ce que vous faites."
+    elif [ "$rc" = 2 ]; then warn "État de la CI inconnu (API GitHub injoignable) : on continue."; fi
+  fi
+
+  step "Mise à jour vers $(git -C src log -1 --format='%h — %s' "$target")"
+  if [ -n "$deployed" ] && [ "$yes" = 0 ] && [ "$auto" = 0 ] && [ -t 0 ]; then
+    git -C src log --oneline "${deployed}..${target}" 2>/dev/null | head -20 | sed 's/^/    /'
+  fi
+  local previous; previous=$(git -C src rev-parse HEAD)
+  git -C src -c advice.detachedHead=false checkout -q "$target"
+  if git -C src rev-parse -q --verify "origin/$ref" >/dev/null && [ "$(git -C src rev-parse "origin/$ref")" = "$target" ]; then
+    git -C src checkout -q -B "$ref" "$target"
+  fi
+  sync_files
+  migrate_env
+  [ -n "$image" ] || image=$(resolve_image "$target") || { git -C src checkout -q "$previous"; die "Image introuvable ou construction en échec."; }
+  if "$OPP_DIR/scripts/deploy.sh" "$image" "$target"; then
+    rm -f .failed_sha
+    ok "Opportora est à jour : ${target:0:12}"
+  else
+    echo "$target" > .failed_sha
+    [ "$auto" = 1 ] && notify "Mise à jour automatique en échec" \
+      "La version ${target:0:12} n'a pas passé le contrôle de santé. La version précédente a été rétablie. Journal : /var/log/opportora/update.log"
+    die "Mise à jour en échec : la version précédente est restée en ligne."
+  fi
+}
+
+# Nouvelles variables de .env.example ajoutées sans toucher aux valeurs existantes
+migrate_env() {
+  local key added=0
+  [ -f src/.env.example ] || return 0
+  while IFS= read -r line; do
+    case "$line" in ""|\#*) continue ;; esac
+    key=${line%%=*}
+    [[ "$key" =~ ^[A-Z_][A-Z0-9_]*$ ]] || continue
+    grep -qE "^${key}=" "$ENV" || { printf '%s\n' "$line" >> "$ENV"; added=$((added + 1)); }
+  done < src/.env.example
+  [ "$added" = 0 ] || info "$added nouveau(x) réglage(s) ajouté(s) à .env (valeurs par défaut)"
+  chmod 600 "$ENV"
+}
+
+cmd_rollback() {
+  local prev
+  prev=$(awk '{print $2}' .deploy_history 2>/dev/null | grep -vxF "$OPP_IMAGE" | tail -1)
+  [ -n "$prev" ] || die "Aucune version précédente dans l'historique."
+  step "Retour à $prev"
+  local sha; sha=$(awk -v i="$prev" '$2==i {s=$3} END {print s}' .deploy_history)
+  if [ -n "$sha" ] && [ "$sha" != "-" ]; then git -C src -c advice.detachedHead=false checkout -q "$sha" && sync_files; fi
+  "$OPP_DIR/scripts/deploy.sh" "$prev" "${sha:--}"
+}
+
+# ------------------------------------------------------------------------- configuration ---
+FEATURES=(
+  "Analyse des avis par l'IA|OPP_LLM_API_KEY|OPP_DEERFLOW_TOKEN"
+  "Agent de navigation IA (portails complexes)|OPENAI_API_KEY|ANTHROPIC_API_KEY|GOOGLE_API_KEY|BROWSER_USE_API_KEY"
+  "E-mails (alertes, mots de passe)|OPP_SMTP_HOST+OPP_SMTP_USER+OPP_SMTP_PASSWORD"
+  "Paiement par carte (Stripe)|OPP_STRIPE_SECRET_KEY+OPP_STRIPE_WEBHOOK_SECRET"
+  "Mobile Money zone franc CFA (CinetPay)|OPP_CINETPAY_API_KEY+OPP_CINETPAY_SITE_ID+OPP_CINETPAY_SECRET_KEY"
+  "Nigeria, Ghana, Kenya, Afrique du Sud (Paystack)|OPP_PAYSTACK_SECRET_KEY"
+  "Alertes WhatsApp|OPP_WHATSAPP_TOKEN+OPP_WHATSAPP_PHONE_ID"
+  "Assistant WhatsApp|OPP_WHATSAPP_TOKEN+OPP_WHATSAPP_PHONE_ID+OPP_WHATSAPP_VERIFY_TOKEN+OPP_WHATSAPP_APP_SECRET"
+  "Alertes Telegram|OPP_TELEGRAM_BOT_TOKEN"
+  "Copie des sauvegardes hors du serveur|RCLONE_REMOTE"
+  "Suivi des erreurs (Sentry)|OPP_SENTRY_DSN"
+)
+filled() { local v; v=$(get_kv "$ENV" "$1"); [ -n "$v" ] && [ "$v" != "dfp_..." ] && [ "$v" != changez-moi ]; }
+feature_on() {  # « A|B » : l'un ou l'autre ; « A+B » : tous
+  local alt part ok_all k
+  IFS='|' read -r -a alts <<< "$1"
+  for alt in "${alts[@]}"; do
+    ok_all=1
+    IFS='+' read -r -a part <<< "$alt"
+    for k in "${part[@]}"; do filled "$k" || ok_all=0; done
+    [ "$ok_all" = 1 ] && return 0
+  done
+  return 1
+}
+
+cmd_config() {
+  local sub=${1:-show}; shift || true
+  case "$sub" in
+    show|"")
+      step "Services configurés ($ENV)"
+      local f label keys
+      for f in "${FEATURES[@]}"; do
+        label=${f%%|*}; keys=${f#*|}
+        if feature_on "$keys"; then ok "$label"; else warn "$label — à configurer : ${keys//|/ ou }"; fi
+      done
+      echo
+      info "Renseigner une clé  : opportora config set CLÉ VALEUR   (redémarre l'application)"
+      info "Assistant pas à pas : opportora config wizard"
+      info "Réglages de déploiement : opportora config deploy" ;;
+    get) [ -n "${1:-}" ] || die "usage : opportora config get CLÉ"; get_kv "$ENV" "$1"; echo ;;
+    set)
+      local key=${1:-} value=${2-}
+      [[ "$key" =~ ^[A-Z_][A-Z0-9_]*$ ]] || die "usage : opportora config set CLÉ VALEUR"
+      [ $# -ge 2 ] || { read -r -s -p "  Valeur de $key : " value; echo; }
+      set_kv "$ENV" "$key" "$value"; chmod 600 "$ENV"
+      ok "$key = $(mask "$value")"
+      if [ "$key" = OPP_DOMAIN ]; then set_kv "$ENV" OPP_BASE_URL "https://$value"; fi
+      [ "${3:-}" = --no-restart ] || apply_config "$key" ;;
+    wizard) config_wizard ;;
+    edit) "${EDITOR:-nano}" "$ENV"; chmod 600 "$ENV"; apply_config ;;
+    deploy)
+      if [ $# -ge 2 ]; then
+        case "$1" in
+          repo) OPP_REPO=$2 ;; ref) OPP_REF=$2 ;; image-source) case "$2" in auto|ghcr|build) OPP_IMAGE_SOURCE=$2 ;; *) die "auto, ghcr ou build" ;; esac ;;
+          *) die "réglages : repo, ref, image-source" ;;
+        esac
+        save_conf; ok "$1 = $2"
+      fi
+      cat deploy.conf ;;
+    *) die "opportora config [show|get|set|wizard|edit|deploy]" ;;
+  esac
+}
+
+apply_config() {
+  [ -n "$OPP_IMAGE" ] || return 0
+  case "${1:-}" in
+    OPP_DOMAIN|ACME_EMAIL|ADMIN_ALLOW_IPS) compose up -d --force-recreate caddy web scheduler >/dev/null ;;
+    *) compose up -d --force-recreate web scheduler >/dev/null ;;
+  esac
+  ok "Configuration appliquée"
+}
+
+config_wizard() {
+  [ -t 0 ] || die "L'assistant demande un terminal interactif."
+  step "Assistant de configuration (Entrée = garder la valeur actuelle)"
+  local section key label secret current reply
+  local -a QUESTIONS=(
+    "Intelligence artificielle|OPP_LLM_API_KEY|Clé API du modèle d'IA (OpenAI, DeepSeek, Mistral…)|1"
+    "Intelligence artificielle|OPP_LLM_BASE_URL|Adresse de l'API compatible OpenAI|0"
+    "Intelligence artificielle|OPP_LLM_MODEL|Modèle|0"
+    "Intelligence artificielle|OPENAI_API_KEY|Clé de l'agent de navigation (souvent la même clé OpenAI)|1"
+    "E-mails|OPP_SMTP_HOST|Serveur SMTP|0"
+    "E-mails|OPP_SMTP_USER|Identifiant SMTP|0"
+    "E-mails|OPP_SMTP_PASSWORD|Mot de passe SMTP|1"
+    "E-mails|OPP_SMTP_FROM|Expéditeur (ex. Opportora <alertes@opportora.com>)|0"
+    "Stripe|OPP_STRIPE_SECRET_KEY|Clé secrète Stripe (sk_live_…)|1"
+    "Stripe|OPP_STRIPE_WEBHOOK_SECRET|Secret du webhook Stripe (whsec_…)|1"
+    "CinetPay|OPP_CINETPAY_API_KEY|Clé API CinetPay|1"
+    "CinetPay|OPP_CINETPAY_SITE_ID|Identifiant du site CinetPay|0"
+    "CinetPay|OPP_CINETPAY_SECRET_KEY|Clé secrète CinetPay|1"
+    "Paystack|OPP_PAYSTACK_SECRET_KEY|Clé secrète Paystack|1"
+    "WhatsApp|OPP_WHATSAPP_TOKEN|Jeton WhatsApp Cloud API|1"
+    "WhatsApp|OPP_WHATSAPP_PHONE_ID|Identifiant du numéro WhatsApp|0"
+    "WhatsApp|OPP_WHATSAPP_VERIFY_TOKEN|Jeton de vérification du webhook (laisser vide pour en générer un)|0"
+    "WhatsApp|OPP_WHATSAPP_APP_SECRET|Secret de l'application Meta|1"
+    "Mentions légales|OPP_HOSTING_PROVIDER|Nom et adresse de l'hébergeur|0"
+    "Sauvegardes|RCLONE_REMOTE|Destination rclone hors serveur (ex. b2:opportora-backups)|0"
+  )
+  local last=""
+  for q in "${QUESTIONS[@]}"; do
+    IFS='|' read -r section key label secret <<< "$q"
+    [ "$section" != "$last" ] && { printf '\n  %s%s%s\n' "$C_STEP" "$section" "$C_END"; last=$section; }
+    current=$(get_kv "$ENV" "$key")
+    if [ "$secret" = 1 ]; then
+      read -r -s -p "    $label [$( [ -n "$current" ] && mask "$current" || echo vide)] : " reply; echo
+    else
+      read -r -p "    $label [${current:-vide}] : " reply
+    fi
+    if [ "$key" = OPP_WHATSAPP_VERIFY_TOKEN ] && [ -z "$reply" ] && [ -z "$current" ] && filled OPP_WHATSAPP_TOKEN; then
+      reply=$(gen_secret 32); info "    jeton généré : $reply (à saisir dans Meta)"
+    fi
+    [ -n "$reply" ] && set_kv "$ENV" "$key" "$reply"
+  done
+  chmod 600 "$ENV"
+  apply_config
+  cmd_config show
+}
+
+# ------------------------------------------------------------------------------ bilan ---
+DOCTOR_PROBLEMS=()
+problem() { DOCTOR_PROBLEMS+=("$1"); err "$1"; }
+
+cmd_doctor() {
+  local notify=0 quiet=0
+  for a in "$@"; do case "$a" in --notify) notify=1 ;; --quiet) quiet=1 ;; esac; done
+  exec 3>&1
+  if [ "$quiet" = 1 ]; then exec 1>/dev/null; fi
+  local domain; domain=$(get_kv "$ENV" OPP_DOMAIN)
+  step "Bilan de santé — $(date -u '+%F %H:%M UTC')"
+  if [ -z "$OPP_IMAGE" ]; then problem "Aucune version déployée"; else ok "Version : $OPP_IMAGE"; fi
+
+  local svc state health
+  for svc in db redis web scheduler caddy; do
+    state=$(compose ps --format '{{.Service}} {{.State}} {{.Health}}' 2>/dev/null | awk -v s="$svc" '$1==s {print $2" "$3}')
+    health=${state#* }; state=${state%% *}
+    if [ "$state" != running ]; then problem "Service $svc : ${state:-absent}"
+    elif [ -n "$health" ] && [ "$health" != running ] && [ "$health" != healthy ]; then problem "Service $svc : $health"
+    else ok "Service $svc en marche${health:+ ($health)}"; fi
+  done
+
+  if compose exec -T web python -c "import urllib.request,sys;sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health',timeout=4).status==200 else 1)" >/dev/null 2>&1; then
+    ok "Application : répond"
+  else problem "Application : /health ne répond pas"; fi
+
+  if [ -n "$domain" ]; then
+    local url="https://$domain/health" extra=()
+    [ "$domain" = localhost ] && extra=(-k --resolve "localhost:443:127.0.0.1")
+    if curl -fsS --max-time 10 "${extra[@]}" -o /dev/null "$url"; then ok "Accès public : $url"
+    else problem "Accès public impossible : $url (DNS, pare-feu ou certificat)"; fi
+    if [ "$domain" != localhost ]; then
+      local end days
+      end=$(echo | timeout 10 openssl s_client -servername "$domain" -connect "$domain:443" 2>/dev/null | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2)
+      if [ -n "$end" ]; then
+        days=$(( ( $(date -d "$end" +%s) - $(date +%s) ) / 86400 ))
+        if [ "$days" -lt 14 ]; then problem "Certificat HTTPS : expire dans $days jours"; else ok "Certificat HTTPS : valable $days jours"; fi
+      fi
+      local ip resolved
+      ip=$(curl -fsS --max-time 6 https://api.ipify.org 2>/dev/null || true)
+      resolved=$(getent ahostsv4 "$domain" | awk 'NR==1 {print $1}')
+      if [ -n "$ip" ] && [ "$resolved" != "$ip" ]; then problem "DNS : $domain → ${resolved:-non résolu}, attendu $ip"; else ok "DNS : $domain → ${resolved}"; fi
+    fi
+  fi
+
+  local disk mem
+  disk=$(df --output=pcent "$OPP_DIR" | tail -1 | tr -dc 0-9)
+  if [ "$disk" -ge 90 ]; then problem "Disque plein à $disk %"; else ok "Disque : $disk % utilisés"; fi
+  mem=$(awk '/MemAvailable/ {a=$2} /MemTotal/ {t=$2} END {print int(a*100/t)}' /proc/meminfo)
+  if [ "$mem" -lt 5 ]; then problem "Mémoire disponible : $mem %"; else ok "Mémoire disponible : $mem %"; fi
+
+  local last age
+  last=$(find backups -maxdepth 1 -name 'opportora-*.sql.gz.enc' -printf '%T@ %p\n' 2>/dev/null | sort -rn | head -1 | cut -d' ' -f2-)
+  if [ -z "$last" ]; then problem "Aucune sauvegarde"
+  else
+    age=$(( ( $(date +%s) - $(stat -c %Y "$last") ) / 3600 ))
+    if [ "$age" -gt 30 ]; then problem "Dernière sauvegarde il y a $age h"; else ok "Dernière sauvegarde : il y a $age h ($(basename "$last"))"; fi
+  fi
+
+  local report
+  report=$(compose exec -T web python -m app.manage health 2>/dev/null || true)
+  if [ -n "$report" ]; then
+    local hours failing analyzer agent
+    hours=$(printf '%s\n' "$report" | sed -n 's/^last_run_hours=//p'); failing=$(printf '%s\n' "$report" | sed -n 's/^sources_failing=//p')
+    analyzer=$(printf '%s\n' "$report" | sed -n 's/^analyzer=//p'); agent=$(printf '%s\n' "$report" | sed -n 's/^agent=//p')
+    if [ "$hours" = "-1" ]; then warn "Veille : jamais lancée (opportora veille)"
+    elif [ "${hours%.*}" -gt 30 ]; then problem "Dernière veille il y a $hours h"; else ok "Dernière veille : il y a $hours h"; fi
+    [ "${failing:-0}" -gt 0 ] && warn "$failing source(s) en panne (console › Sources et veille)"
+    if [ "$analyzer" = rules ]; then warn "Analyse par règles : renseignez une clé d'IA (opportora config)"; else ok "Analyse : $analyzer"; fi
+    if [ "$agent" = on ]; then ok "Agent de navigation IA : actif"; else warn "Agent de navigation IA : inactif"; fi
+  fi
+
+  local missing=0 f
+  for f in "${FEATURES[@]:0:4}"; do feature_on "${f#*|}" || missing=$((missing + 1)); done
+  [ "$missing" = 0 ] || warn "$missing service(s) essentiel(s) à configurer : opportora config"
+
+  if [ -d src/.git ] && git_auth -C src fetch -q origin "$OPP_REF" 2>/dev/null; then
+    local behind; behind=$(git -C src rev-list --count "$(current_sha)..origin/$OPP_REF" 2>/dev/null || echo 0)
+    if [ "$behind" -gt 0 ]; then warn "$behind nouvelle(s) version(s) disponible(s) : opportora update"; else ok "Version la plus récente"; fi
+  fi
+  ok "Mises à jour automatiques : $OPP_AUTO_UPDATE"
+
+  exec 1>&3
+  if [ "${#DOCTOR_PROBLEMS[@]}" -gt 0 ]; then
+    [ "$notify" = 1 ] && notify "Opportora : ${#DOCTOR_PROBLEMS[@]} problème(s) détecté(s)" "$(printf '• %s\n' "${DOCTOR_PROBLEMS[@]}")"
+    [ "$quiet" = 1 ] && printf '%s problème(s) : %s\n' "${#DOCTOR_PROBLEMS[@]}" "${DOCTOR_PROBLEMS[*]}"
+    return 1
+  fi
+  [ "$quiet" = 1 ] || ok "Aucun problème."
+  return 0
+}
+
+notify() {  # message à l'exploitant, par e-mail via l'application
+  [ -n "$OPP_IMAGE" ] || return 0
+  printf '%s\n\nServeur : %s\n' "$2" "$(hostname)" | compose exec -T web python -m app.manage notify "$1" >/dev/null 2>&1 || true
+}
+
+# ------------------------------------------------------------------- tâches planifiées ---
+cmd_cron_install() {
+  need_root cron-install
+  local env_line="OPP_DIR=$OPP_DIR"
+  {
+    echo "# Opportora — tâches planifiées (régénéré par « opportora cron-install »)"
+    echo "SHELL=/bin/bash"
+    echo "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    echo "30 3 * * * deploy $env_line $OPP_DIR/scripts/backup.sh daily >> $OPP_LOG_DIR/backup.log 2>&1"
+    [ "$OPP_AUTO_UPDATE" = on ] && echo "15 4 * * * root $env_line /usr/local/bin/opportora update --auto >> $OPP_LOG_DIR/update.log 2>&1"
+    echo "45 6 * * * root $env_line /usr/local/bin/opportora doctor --notify --quiet >> $OPP_LOG_DIR/doctor.log 2>&1"
+  } > /etc/cron.d/opportora
+  chmod 644 /etc/cron.d/opportora
+  rm -f /etc/cron.d/opportora-backup  # ancienne installation
+  install -d -m 750 "$OPP_LOG_DIR"
+  cat > /etc/logrotate.d/opportora <<ROT
+$OPP_LOG_DIR/*.log {
+  weekly
+  rotate 8
+  compress
+  missingok
+  notifempty
+}
+ROT
+  ok "Tâches planifiées installées (/etc/cron.d/opportora)"
+}
+
+cmd_auto_update() {
+  case "${1:-status}" in
+    on|off) need_root auto-update "$1"; OPP_AUTO_UPDATE=$1; save_conf; cmd_cron_install >/dev/null
+            ok "Mises à jour automatiques : $1$([ "$1" = on ] && echo ' (chaque nuit à 04:15 UTC, versions validées par la CI uniquement)')" ;;
+    status) echo "Mises à jour automatiques : $OPP_AUTO_UPDATE" ;;
+    *) die "opportora auto-update on|off|status" ;;
+  esac
+}
+
+# ------------------------------------------------------------------- déploiement continu ---
+cmd_github() {
+  need_root github
+  local key=/home/deploy/.ssh/github_actions ip domain
+  ip=$(curl -fsS --max-time 8 https://api.ipify.org 2>/dev/null || hostname -I | awk '{print $1}')
+  domain=$(get_kv "$ENV" OPP_DOMAIN)
+  step "Déploiement continu depuis GitHub ($OPP_REPO)"
+  if grep -q "github-actions@" /home/deploy/.ssh/authorized_keys 2>/dev/null && [ "${1:-}" != --new-key ]; then
+    ok "Une clé GitHub Actions est déjà autorisée. Nouvelle clé : opportora github --new-key"
+  else
+    sed -i '/github-actions@/d' /home/deploy/.ssh/authorized_keys 2>/dev/null || true
+    rm -f "$key" "$key.pub"
+    ssh-keygen -t ed25519 -N "" -C "github-actions@${domain:-opportora}" -f "$key" -q
+    cat "$key.pub" >> /home/deploy/.ssh/authorized_keys
+    chown deploy:deploy /home/deploy/.ssh/authorized_keys && chmod 600 /home/deploy/.ssh/authorized_keys
+    echo
+    echo "  Dans GitHub : $OPP_REPO → Settings → Secrets and variables → Actions"
+    echo "    Secret   VPS_HOST    = $ip"
+    echo "    Secret   VPS_USER    = deploy"
+    echo "    Secret   VPS_SSH_KEY = (clé privée ci-dessous, en entier)"
+    echo "    Variable OPP_DOMAIN  = $domain"
+    echo
+    echo "  Ou, depuis votre ordinateur avec GitHub CLI :"
+    echo "    gh secret set VPS_HOST -R $OPP_REPO -b '$ip'"
+    echo "    gh secret set VPS_USER -R $OPP_REPO -b deploy"
+    echo "    gh secret set VPS_SSH_KEY -R $OPP_REPO < cle_github_actions"
+    echo "    gh variable set OPP_DOMAIN -R $OPP_REPO -b '$domain'"
+    echo
+    echo "──── Clé privée (affichée une seule fois, puis supprimée du serveur) ────"
+    cat "$key"
+    echo "──────────────────────────────────────────────────────────────────────────"
+    rm -f "$key"
+  fi
+  info "Ensuite, chaque modification de main est testée, analysée, publiée puis déployée ici automatiquement."
+}
+
+# ------------------------------------------------------------------------------ divers ---
+cmd_uninstall() {
+  need_root uninstall "$@"
+  local purge=0 yes=0
+  for a in "$@"; do case "$a" in --purge) purge=1 ;; --yes|-y) yes=1 ;; esac; done
+  if [ "$yes" = 0 ]; then
+    read -r -p "Arrêter et désinstaller Opportora$([ "$purge" = 1 ] && echo ' ET SUPPRIMER TOUTES LES DONNÉES') ? Tapez OUI : " a
+    [ "$a" = OUI ] || die "Annulé."
+  fi
+  [ -n "$OPP_IMAGE" ] && "$OPP_DIR/scripts/backup.sh" before-uninstall || true
+  local keep
+  keep="/root/opportora-sauvegardes-$(date -u +%Y%m%d)"
+  mkdir -p "$keep" && cp -a backups/. "$keep/" 2>/dev/null || true
+  cp -a "$ENV" "$keep/env" 2>/dev/null && chmod 600 "$keep/env"
+  if [ "$purge" = 1 ]; then compose down -v --remove-orphans || true; else compose down --remove-orphans || true; fi
+  rm -f /etc/cron.d/opportora /etc/logrotate.d/opportora /etc/sudoers.d/opportora /usr/local/bin/opportora
+  [ "$purge" = 1 ] && { cd /; rm -rf "$OPP_DIR"; }
+  ok "Opportora désinstallé. Sauvegardes et configuration conservées dans $keep"
+  [ "$purge" = 1 ] || info "Données conservées (volumes Docker et $OPP_DIR) : réinstallez à tout moment avec install.sh."
+}
+
+usage() {
+  cat <<HELP
+Usage : opportora <commande>
+
+Exploitation
+  status                       état des services et version en ligne
+  doctor [--notify]            bilan de santé complet (services, HTTPS, DNS, disque, sauvegardes, veille, IA)
+  logs [web|scheduler|caddy|db|redis]
+  restart | stop | start
+
+Mises à jour
+  update [--ref R] [--force]   met à jour depuis GitHub (sauvegarde, migrations, retour arrière automatique)
+  update --image I --ref SHA   déploie une image précise (utilisé par GitHub Actions)
+  rollback                     revient à la version précédente
+  auto-update on|off|status    mises à jour automatiques nocturnes (versions validées par la CI)
+
+Configuration
+  config                       services configurés et clés manquantes
+  config wizard                assistant pas à pas (IA, e-mails, paiements, WhatsApp…)
+  config set CLÉ VALEUR        renseigne une clé et redémarre · config get CLÉ · config edit
+  config deploy [réglage val]  dépôt, branche, source des images
+  github                       prépare le déploiement continu depuis GitHub
+
+Données
+  backup                       sauvegarde chiffrée immédiate (automatique chaque nuit)
+  backups                      liste des sauvegardes
+  restore [fichier] [--yes]    restauration (la dernière sauvegarde par défaut)
+
+Plateforme
+  veille [sources…]            lance une veille maintenant
+  sources [ids…]               teste les portails
+  create-admin <e-mail>        crée ou promeut un administrateur
+  reset-2fa <e-mail> · revoke-sessions <e-mail>
+  psql · shell                 console PostgreSQL · console Python de l'application
+  deerflow                     installe DeerFlow (analyse approfondie)
+  cron-install                 réinstalle les tâches planifiées
+  uninstall [--purge]          désinstalle (sauvegardes conservées dans /root)
+  version
+HELP
+}
 
 case "${1:-help}" in
-  status)      need_image; "${C[@]}" ps; echo; echo "Version : $OPP_IMAGE"; tail -5 .deploy_history 2>/dev/null || true ;;
-  logs)        need_image; shift; "${C[@]}" logs -f --tail 200 "${@:-web}" ;;
-  update)      shift; ./scripts/deploy.sh "${1:?image:tag ou « build »}" ;;
-  build)       # construit l'image depuis les sources locales (/opt/opportora/src) puis déploie
-               git -C src pull --ff-only
-               tag="opportora:$(git -C src rev-parse --short=12 HEAD)"
-               docker build --pull -t "$tag" --build-arg GIT_SHA="$(git -C src rev-parse HEAD)" src
-               ./scripts/deploy.sh "$tag" ;;
-  rollback)    prev=$(tail -2 .deploy_history | head -1 | awk '{print $2}')
-               [ -n "$prev" ] || { echo "Pas de version précédente."; exit 1; }
-               ./scripts/deploy.sh "$prev" ;;
-  backup)      ./scripts/backup.sh manual ;;
-  restore)     shift; ./scripts/restore.sh "$@" ;;
-  veille)      need_image; shift; "${C[@]}" exec -T scheduler python -m app.pipeline "$@" ;;
-  sources)     need_image; shift; "${C[@]}" exec -T scheduler python -m app.check_sources "$@" ;;
+  status)      need_image; compose ps; echo; echo "Version : $OPP_IMAGE"; echo "Dépôt   : $OPP_REPO ($OPP_REF)"
+               echo "Mises à jour automatiques : $OPP_AUTO_UPDATE"; echo; tail -5 .deploy_history 2>/dev/null || true ;;
+  doctor)      shift; cmd_doctor "$@" ;;
+  logs)        need_image; shift; compose logs -f --tail 200 "${@:-web}" ;;
+  restart)     need_image; compose restart web scheduler ;;
+  stop)        compose stop ;;
+  start)       need_image; compose up -d ;;
+  update)      as_deploy "$@"; shift; cmd_update "$@" ;;
+  build)       as_deploy "$@"; cmd_update --force ;;  # compatibilité
+  rollback)    as_deploy "$@"; cmd_rollback ;;
+  auto-update) shift; cmd_auto_update "$@" ;;
+  config)      shift; cmd_config "$@" ;;
+  github)      shift; cmd_github "$@" ;;
+  backup)      as_deploy "$@"; "$OPP_DIR/scripts/backup.sh" manual ;;
+  backups)     ls -lh backups/*.enc 2>/dev/null || echo "Aucune sauvegarde." ;;
+  restore)     as_deploy "$@"; shift; "$OPP_DIR/scripts/restore.sh" "$@" ;;
+  veille)      need_image; shift; compose exec -T scheduler python -m app.pipeline "$@" ;;
+  sources)     need_image; shift; compose exec -T scheduler python -m app.check_sources "$@" ;;
   create-admin|reset-2fa|revoke-sessions)
-               need_image; "${C[@]}" exec -T web python -m app.manage "$@" ;;
-  psql)        need_image; "${C[@]}" exec db psql -U opportora -d opportora ;;
-  restart)     need_image; "${C[@]}" restart web scheduler ;;
-  *) cat <<HELP
-Usage : opportora <commande>
-  status                    état des services et version en ligne
-  logs [web|scheduler|caddy|db]
-  update <image:tag>        déployer une version (sauvegarde + migrations + retour arrière auto)
-  build                     reconstruire depuis les sources du serveur et déployer
-  rollback                  revenir à la version précédente
-  backup | restore <fichier>
-  veille [sources…]         lancer une veille maintenant
-  sources [ids…]            contrôle de santé des portails
-  create-admin <e-mail>     créer (ou promouvoir) un administrateur
-  reset-2fa <e-mail>        réinitialiser la double authentification d'un utilisateur
-  revoke-sessions <e-mail>  fermer toutes les sessions d'un utilisateur
-  psql | restart
-HELP
-  ;;
+               need_image; compose exec -T web python -m app.manage "$@" ;;
+  psql)        need_image; compose exec db psql -U opportora -d opportora ;;
+  shell)       need_image; compose exec web python ;;
+  deerflow)    sudo -u deploy bash "$OPP_DIR/scripts/install_deerflow.sh" ;;
+  cron-install) cmd_cron_install ;;
+  uninstall)   shift; cmd_uninstall "$@" ;;
+  version)     echo "Opportora ${OPP_IMAGE:-non déployé} — $(git -C src log -1 --format='%h %cd' --date=short 2>/dev/null || echo 'sources absentes')" ;;
+  help|-h|--help) usage ;;
+  *) err "Commande inconnue : $1"; usage; exit 1 ;;
 esac

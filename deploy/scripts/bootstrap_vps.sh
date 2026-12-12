@@ -1,38 +1,46 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  Opportora — préparation d'un VPS neuf (Ubuntu 22.04 / 24.04 ou Debian 12)
-#  À lancer UNE fois, en root :
-#    curl -fsSL https://raw.githubusercontent.com/<compte>/<depot>/main/deploy/scripts/bootstrap_vps.sh -o bootstrap.sh
-#    sudo bash bootstrap.sh --domain opportora.com --email vous@exemple.com --repo <compte>/<depot>
-#  Le script est idempotent : on peut le relancer sans risque.
+#  Opportora — préparation et sécurisation du serveur (appelé par install.sh).
+#  Ubuntu 22.04 / 24.04 ou Debian 12. Idempotent : peut être relancé sans risque.
+#    bash bootstrap_vps.sh --domain opportora.com [--skip-hardening] [--no-ssh-hardening]
 # =============================================================================
 set -euo pipefail
+HERE=$(cd "$(dirname "$0")" && pwd)
+# shellcheck source=lib.sh
+. "$HERE/lib.sh"
 
-DOMAIN="" EMAIL="" REPO="" SRC="" ADMIN_IPS="0.0.0.0/0 ::/0" APP_DIR=/opt/opportora DEPLOY_USER=deploy HARDEN_SSH=1
+DOMAIN="" HARDEN=1 HARDEN_SSH=1 DEPLOY_USER=deploy
 while [ $# -gt 0 ]; do
   case "$1" in
     --domain) DOMAIN=$2; shift 2 ;;
-    --email) EMAIL=$2; shift 2 ;;
-    --repo) REPO=$2; shift 2 ;;
-    --src) SRC=$2; shift 2 ;;
-    --admin-ips) ADMIN_IPS=$2; shift 2 ;;
+    --skip-hardening) HARDEN=0; shift ;;
     --no-ssh-hardening) HARDEN_SSH=0; shift ;;
-    *) echo "Option inconnue : $1"; exit 1 ;;
+    *) die "Option inconnue : $1" ;;
   esac
 done
-[ "$(id -u)" = 0 ] || { echo "À lancer en root (sudo)."; exit 1; }
-[ -n "$DOMAIN" ] && [ -n "$EMAIL" ] || { echo "Usage : $0 --domain opportora.com --email vous@exemple.com [--repo compte/depot]"; exit 1; }
-say() { printf '\n\033[1;33m▶ %s\033[0m\n' "$*"; }
+[ "$(id -u)" = 0 ] || die "À lancer en root (sudo)."
+export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a
 
-say "Mises à jour système et paquets de base"
-export DEBIAN_FRONTEND=noninteractive
-apt-get update -q && apt-get upgrade -yq
-apt-get install -yq ca-certificates curl git ufw fail2ban unattended-upgrades jq openssl cron auditd needrestart dnsutils
-dpkg-reconfigure -fnoninteractive unattended-upgrades
-timedatectl set-timezone UTC || true
+step "Paquets système"
+apt-get update -q
+[ "$HARDEN" = 1 ] && apt-get -yq -o Dpkg::Options::=--force-confold upgrade
+PKGS=(ca-certificates curl git jq openssl cron dnsutils gnupg lsb-release sudo iproute2 util-linux logrotate)
+[ "$HARDEN" = 1 ] && PKGS+=(ufw fail2ban unattended-upgrades auditd needrestart)
+apt-get install -yq --no-install-recommends "${PKGS[@]}" >/dev/null
+systemctl enable --now cron >/dev/null 2>&1 || true
+ok "Paquets à jour"
 
-say "Durcissement du noyau (sysctl)"
-cat > /etc/sysctl.d/90-opportora.conf <<'SYS'
+if [ "$HARDEN" = 1 ]; then
+  step "Mises à jour de sécurité automatiques"
+  cat > /etc/apt/apt.conf.d/20auto-upgrades <<'APT'
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+APT::Periodic::AutocleanInterval "7";
+APT
+  ok "Correctifs de sécurité appliqués chaque nuit"
+
+  step "Durcissement du noyau"
+  cat > /etc/sysctl.d/90-opportora.conf <<'SYS'
 net.ipv4.tcp_syncookies = 1
 net.ipv4.conf.all.rp_filter = 1
 net.ipv4.conf.default.rp_filter = 1
@@ -49,45 +57,63 @@ kernel.unprivileged_bpf_disabled = 1
 fs.protected_hardlinks = 1
 fs.protected_symlinks = 1
 SYS
-sysctl --system >/dev/null
-systemctl enable --now auditd >/dev/null 2>&1 || true
+  sysctl --system >/dev/null 2>&1 || true
+  systemctl enable --now auditd >/dev/null 2>&1 || true
+  timedatectl set-timezone UTC >/dev/null 2>&1 || true
+  ok "Paramètres du noyau durcis, horloge en UTC"
+fi
 
-say "Docker"
-if ! command -v docker >/dev/null; then curl -fsSL https://get.docker.com | sh; fi
+step "Docker"
+if ! command -v docker >/dev/null; then
+  curl -fsSL https://get.docker.com | sh >/dev/null
+fi
+docker compose version >/dev/null 2>&1 || apt-get install -yq docker-compose-plugin >/dev/null
 mkdir -p /etc/docker
-cat > /etc/docker/daemon.json <<'JSON'
+if [ ! -f /etc/docker/daemon.json ] || ! grep -q opportora /etc/docker/daemon.json; then
+  cat > /etc/docker/daemon.json <<'JSON'
 { "log-driver": "json-file", "log-opts": { "max-size": "20m", "max-file": "5" }, "live-restore": true,
-  "no-new-privileges": true, "userland-proxy": false }
+  "no-new-privileges": true, "userland-proxy": false, "labels": ["managed-by=opportora"] }
 JSON
-systemctl enable --now docker && systemctl restart docker
+  systemctl enable docker >/dev/null 2>&1 || true
+  systemctl restart docker
+fi
+ok "$(docker --version | cut -d, -f1), $(docker compose version --short 2>/dev/null | sed 's/^/Compose /')"
 
-say "Mémoire d'échange (Chromium + PostgreSQL sur petits VPS)"
+step "Mémoire d'échange"
 if ! swapon --show | grep -q .; then
-  fallocate -l 4G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
-  echo '/swapfile none swap sw 0 0' >> /etc/fstab
-  sysctl -w vm.swappiness=10 && echo 'vm.swappiness=10' > /etc/sysctl.d/99-swap.conf
+  MEM_MB=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)
+  SWAP_GB=$(( MEM_MB < 8000 ? 4 : 2 ))
+  fallocate -l "${SWAP_GB}G" /swapfile && chmod 600 /swapfile && mkswap /swapfile >/dev/null && swapon /swapfile
+  grep -q '^/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+  echo 'vm.swappiness=10' > /etc/sysctl.d/99-swap.conf && sysctl -w vm.swappiness=10 >/dev/null
+  ok "Fichier d'échange de ${SWAP_GB} Go créé"
+else
+  ok "Mémoire d'échange déjà présente"
 fi
 
-say "Utilisateur de déploiement « $DEPLOY_USER »"
-id "$DEPLOY_USER" >/dev/null 2>&1 || adduser --disabled-password --gecos "" "$DEPLOY_USER"
+step "Utilisateur de déploiement « $DEPLOY_USER »"
+id "$DEPLOY_USER" >/dev/null 2>&1 || adduser --disabled-password --gecos "" "$DEPLOY_USER" >/dev/null
 usermod -aG docker "$DEPLOY_USER"
-install -d -m 700 -o "$DEPLOY_USER" -g "$DEPLOY_USER" /home/$DEPLOY_USER/.ssh
-touch /home/$DEPLOY_USER/.ssh/authorized_keys
-[ -f /root/.ssh/authorized_keys ] && cat /root/.ssh/authorized_keys >> /home/$DEPLOY_USER/.ssh/authorized_keys
-KEY=/home/$DEPLOY_USER/.ssh/github_actions
-if [ ! -f "$KEY" ]; then
-  ssh-keygen -t ed25519 -N "" -C "github-actions@$DOMAIN" -f "$KEY" -q
-  cat "$KEY.pub" >> /home/$DEPLOY_USER/.ssh/authorized_keys
-  NEW_KEY=1
-fi
-sort -u -o /home/$DEPLOY_USER/.ssh/authorized_keys /home/$DEPLOY_USER/.ssh/authorized_keys
-chown -R "$DEPLOY_USER:$DEPLOY_USER" /home/$DEPLOY_USER/.ssh && chmod 600 /home/$DEPLOY_USER/.ssh/*
+install -d -m 700 -o "$DEPLOY_USER" -g "$DEPLOY_USER" "/home/$DEPLOY_USER/.ssh"
+AUTH=/home/$DEPLOY_USER/.ssh/authorized_keys
+touch "$AUTH"
+[ -f /root/.ssh/authorized_keys ] && cat /root/.ssh/authorized_keys >> "$AUTH"
+sort -u -o "$AUTH" "$AUTH"
+chown -R "$DEPLOY_USER:$DEPLOY_USER" "/home/$DEPLOY_USER/.ssh" && chmod 600 "$AUTH"
+# Droits limités : le compte de déploiement peut seulement lancer l'outil de pilotage en root
+cat > /etc/sudoers.d/opportora <<SUDO
+$DEPLOY_USER ALL=(root) NOPASSWD: /usr/local/bin/opportora
+SUDO
+chmod 440 /etc/sudoers.d/opportora
+visudo -cf /etc/sudoers.d/opportora >/dev/null
+ok "Compte $DEPLOY_USER prêt (membre du groupe docker)"
 
-say "Pare-feu (SSH, HTTP, HTTPS) et fail2ban"
-ufw default deny incoming && ufw default allow outgoing
-ufw allow OpenSSH && ufw allow 80/tcp && ufw allow 443/tcp && ufw allow 443/udp
-ufw --force enable
-cat > /etc/fail2ban/jail.d/opportora.local <<'F2B'
+if [ "$HARDEN" = 1 ]; then
+  step "Pare-feu et protection contre les attaques par force brute"
+  ufw default deny incoming >/dev/null && ufw default allow outgoing >/dev/null
+  ufw allow OpenSSH >/dev/null && ufw allow 80/tcp >/dev/null && ufw allow 443/tcp >/dev/null && ufw allow 443/udp >/dev/null
+  ufw --force enable >/dev/null
+  cat > /etc/fail2ban/jail.d/opportora.local <<'F2B'
 [sshd]
 enabled = true
 maxretry = 4
@@ -97,11 +123,12 @@ enabled = true
 bantime = 1w
 findtime = 1d
 F2B
-systemctl enable --now fail2ban && systemctl restart fail2ban
+  systemctl enable fail2ban >/dev/null 2>&1 || true
+  systemctl restart fail2ban
+  ok "Seuls SSH, HTTP et HTTPS sont ouverts ; fail2ban actif"
 
-if [ "$HARDEN_SSH" = 1 ] && [ -s /root/.ssh/authorized_keys ]; then
-  say "Durcissement SSH (connexion par clé uniquement)"
-  cat > /etc/ssh/sshd_config.d/99-opportora.conf <<'CONF'
+  if [ "$HARDEN_SSH" = 1 ] && [ -s /root/.ssh/authorized_keys ]; then
+    cat > /etc/ssh/sshd_config.d/99-opportora.conf <<'CONF'
 PasswordAuthentication no
 KbdInteractiveAuthentication no
 PermitRootLogin prohibit-password
@@ -113,68 +140,12 @@ AllowTcpForwarding local
 ClientAliveInterval 300
 ClientAliveCountMax 2
 CONF
-  systemctl reload ssh 2>/dev/null || systemctl reload sshd
-else
-  echo "⚠  Pas de clé SSH root trouvée : connexion par mot de passe laissée active. Ajoutez une clé puis relancez."
+    if sshd -t 2>/dev/null; then systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || true
+      ok "SSH : connexion par clé uniquement"
+    else rm -f /etc/ssh/sshd_config.d/99-opportora.conf; warn "Configuration SSH refusée par sshd : laissée inchangée"; fi
+  else
+    warn "Aucune clé SSH dans /root/.ssh/authorized_keys : connexion par mot de passe laissée active."
+    warn "Ajoutez votre clé (ssh-copy-id root@serveur) puis relancez l'installation pour la désactiver."
+  fi
 fi
-
-say "Dossier de l'application $APP_DIR"
-install -d -o "$DEPLOY_USER" -g "$DEPLOY_USER" "$APP_DIR" "$APP_DIR/backups" "$APP_DIR/scripts"
-FILES="docker-compose.prod.yml Caddyfile scripts/deploy.sh scripts/backup.sh scripts/restore.sh scripts/install_deerflow.sh scripts/opportora"
-if [ -n "$SRC" ]; then
-  for f in $FILES; do cp "$SRC/deploy/$f" "$APP_DIR/$f"; done
-  cp "$SRC/.env.example" /tmp/env.example
-elif [ -n "$REPO" ]; then
-  for f in $FILES; do
-    curl -fsSL "https://raw.githubusercontent.com/$REPO/main/deploy/$f" -o "$APP_DIR/$f" || echo "  (non récupéré : $f — le premier déploiement GitHub l'enverra)"
-  done
-  curl -fsSL "https://raw.githubusercontent.com/$REPO/main/.env.example" -o /tmp/env.example || true
-fi
-[ -f "$APP_DIR/scripts/opportora" ] && chmod 755 "$APP_DIR/scripts/opportora" && ln -sf "$APP_DIR/scripts/opportora" /usr/local/bin/opportora
-if [ ! -f "$APP_DIR/.env" ]; then
-  gen() { openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | head -c "$1"; }
-  { [ -f /tmp/env.example ] && cat /tmp/env.example; } > "$APP_DIR/.env" || true
-  touch "$APP_DIR/.env"
-  set_kv() { grep -q "^$1=" "$APP_DIR/.env" && sed -i "s|^$1=.*|$1=$2|" "$APP_DIR/.env" || echo "$1=$2" >> "$APP_DIR/.env"; }
-  set_kv OPP_DOMAIN "$DOMAIN"
-  set_kv ACME_EMAIL "$EMAIL"
-  set_kv OPP_BASE_URL "https://$DOMAIN"
-  set_kv OPP_ADMIN_EMAIL "$EMAIL"
-  set_kv OPP_SECRET_KEY "$(gen 64)"
-  set_kv POSTGRES_PASSWORD "$(gen 32)"
-  set_kv REDIS_PASSWORD "$(gen 32)"
-  set_kv BACKUP_PASSPHRASE "$(gen 48)"
-  set_kv ADMIN_ALLOW_IPS "$ADMIN_IPS"
-  chmod 600 "$APP_DIR/.env"
-  NEW_ENV=1
-fi
-chown -R "$DEPLOY_USER:$DEPLOY_USER" "$APP_DIR"
-chmod +x "$APP_DIR"/scripts/*.sh 2>/dev/null || true
-
-say "Sauvegarde quotidienne de la base (03:30 UTC, 14 jours conservés)"
-echo "30 3 * * * $DEPLOY_USER cd $APP_DIR && ./scripts/backup.sh >> $APP_DIR/backups/backup.log 2>&1" > /etc/cron.d/opportora-backup
-
-say "Terminé ✔"
-IP=$(curl -fsS https://api.ipify.org || hostname -I | awk '{print $1}')
-cat <<MSG
-
-Étapes suivantes :
- 1. DNS : créez deux enregistrements A  →  $DOMAIN  et  www.$DOMAIN  vers  $IP
- 2. Complétez les clés dans $APP_DIR/.env  (LLM, SMTP, CinetPay, Paystack, Stripe, WhatsApp…)
- 3. Dans GitHub → Settings → Secrets and variables → Actions, ajoutez :
-      VPS_HOST = $IP
-      VPS_USER = $DEPLOY_USER
-      VPS_SSH_KEY = (la clé privée ci-dessous)
- 4. (Facultatif) DeerFlow : sudo -u $DEPLOY_USER $APP_DIR/scripts/install_deerflow.sh
- 5. Poussez sur la branche main : GitHub Actions teste, construit et déploie.
-MSG
-if [ "${NEW_ENV:-0}" = 1 ]; then
-  echo; echo "⚠  Copiez la phrase de chiffrement des sauvegardes dans un gestionnaire de mots de passe, HORS du serveur :"
-  grep '^BACKUP_PASSPHRASE=' "$APP_DIR/.env"
-  echo "   Sans elle, les sauvegardes sont illisibles."
-fi
-if [ "${NEW_KEY:-0}" = 1 ]; then
-  echo; echo "──── Clé privée pour le secret VPS_SSH_KEY (copiez-la, elle ne sera plus affichée) ────"
-  cat "$KEY"; echo "──────────────────────────────────────────────────────────────────────────────"
-  rm -f "$KEY"   # la clé publique reste autorisée ; la clé privée ne reste pas sur le serveur
-fi
+ok "Serveur prêt${DOMAIN:+ pour $DOMAIN}"

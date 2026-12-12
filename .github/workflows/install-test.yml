@@ -1,0 +1,93 @@
+name: Installation de bout en bout
+# Installe Opportora sur une machine Ubuntu neuve exactement comme sur un VPS (git clone compris),
+# puis vérifie la mise en service, la sauvegarde, la restauration, la mise à jour et la réinstallation.
+on:
+  push:
+    branches: [main]
+    paths: [install.sh, "deploy/**", Dockerfile, requirements*.txt, migrations/**, .env.example, .github/workflows/install-test.yml]
+  pull_request:
+    paths: [install.sh, "deploy/**", Dockerfile, .github/workflows/install-test.yml]
+  schedule:
+    - cron: "17 5 * * 1"  # chaque lundi
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: install-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  install:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Récupération du script d'installation seul (comme sur un serveur neuf)
+        run: curl -fsSL "https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/install.sh" -o install.sh
+
+      - name: Vérifications préalables
+        run: sudo bash install.sh --domain localhost --email ci@example.com --ref "${{ github.sha }}" --check
+
+      - name: Installation tout-en-un (git clone, serveur, image, base, HTTPS, administrateur, tâches planifiées)
+        run: |
+          sudo bash install.sh --domain localhost --email ci@example.com --admin admin@example.com \
+            --ref "${{ github.sha }}" --image-source build --skip-hardening --yes
+
+      - name: Site en ligne derrière Caddy (HTTPS)
+        run: |
+          curl -kfsS --retry 10 --retry-delay 3 --retry-all-errors --resolve localhost:443:127.0.0.1 https://localhost/health
+          curl -kfsS --resolve localhost:443:127.0.0.1 https://localhost/ | grep -q "Opportora"
+          curl -kfsS --resolve localhost:443:127.0.0.1 -o /dev/null -w "%{http_code}\n" https://localhost/connexion | grep -q 200
+
+      - name: Compte administrateur et identifiants
+        run: |
+          sudo test -s /root/opportora-identifiants.txt
+          sudo grep -q "admin@example.com" /root/opportora-installation.txt
+          sudo test "$(sudo stat -c %a /opt/opportora/.env)" = 600
+
+      - name: Sauvegarde chiffrée puis bilan de santé
+        run: |
+          sudo opportora backup
+          sudo opportora doctor
+
+      - name: Restauration non interactive
+        run: |
+          sudo opportora restore --yes
+          curl -kfsS --retry 10 --retry-delay 3 --retry-all-errors --resolve localhost:443:127.0.0.1 https://localhost/health
+
+      - name: Configuration d'une clé (redémarrage automatique)
+        run: |
+          sudo opportora config set OPP_LOG_LEVEL INFO
+          sudo opportora config get OPP_LOG_LEVEL | grep -qx INFO
+          sudo opportora config
+
+      - name: Mise à jour (déjà à jour, puis redéploiement forcé)
+        run: |
+          sudo opportora update --ref "${{ github.sha }}"
+          sudo opportora update --ref "${{ github.sha }}" --force --yes
+          sudo opportora status
+
+      - name: Réinstallation idempotente (aucune donnée perdue)
+        run: |
+          sudo bash /opt/opportora/src/install.sh --domain localhost --email ci@example.com --skip-hardening --yes
+          sudo opportora doctor
+          sudo ls /opt/opportora/backups | grep -q pre-deploy
+
+      - name: Tâches planifiées et mises à jour automatiques
+        run: |
+          sudo opportora auto-update on
+          grep -q "update --auto" /etc/cron.d/opportora
+          sudo opportora update --auto
+          sudo opportora auto-update off
+
+      - name: Désinstallation (sauvegardes conservées)
+        run: |
+          sudo opportora uninstall --yes
+          sudo bash -c 'ls /root/opportora-sauvegardes-*/' | grep -q enc
+
+      - name: Journaux en cas d'échec
+        if: failure()
+        run: |
+          sudo tail -n 200 /var/log/opportora/install-*.log || true
+          cd /opt/opportora 2>/dev/null && sudo OPP_IMAGE="$(cat .current_image 2>/dev/null)" docker compose -f docker-compose.prod.yml --env-file .env logs --tail 150 || true

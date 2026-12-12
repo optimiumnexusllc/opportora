@@ -26,6 +26,8 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - name: Lint
         run: ruff check .
+      - name: Scripts d'installation et d'exploitation (ShellCheck)
+        run: shellcheck -x -P deploy/scripts install.sh deploy/scripts/*.sh deploy/scripts/opportora
       - name: Tests (SQLite)
         run: pytest -q
       - name: Migrations sur PostgreSQL (montée + cohérence avec les modèles)

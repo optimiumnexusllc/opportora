@@ -30,6 +30,7 @@ Pour chaque entreprise abonnée, africaine ou étrangère, la plateforme ne gard
 
 > 📘 **Mettre la plateforme en service :** suivez [docs/MISE_EN_SERVICE.md](docs/MISE_EN_SERVICE.md), pas à pas.
 > 🔐 **Sécurité :** [SECURITY.md](SECURITY.md).
+> 🚀 **Déploiement tout-en-un :** [docs/DEPLOIEMENT.md](docs/DEPLOIEMENT.md).
 > 🏷️ **Marque blanche :** [docs/MARQUE_BLANCHE.md](docs/MARQUE_BLANCHE.md).
 > ✨ **Ce qui distingue Opportora :** [docs/FONCTIONNALITES.md](docs/FONCTIONNALITES.md) — coffre-fort des pièces, décision « on y va ou pas », assistant WhatsApp, marchés prévus, attributions et prix de référence, caution de soumission, groupements, rédaction assistée.
 > 🔎 **Dernier audit :** [docs/AUDIT.md](docs/AUDIT.md).
@@ -115,36 +116,54 @@ make veille s="worldbank-africa za-etenders"
 
 ## Mise en production sur un VPS (tout-en-un)
 
-Il faut un VPS Ubuntu 24.04 avec 4 Go de RAM au minimum (8 Go avec DeerFlow) et une clé SSH. Lancez ensuite une seule commande :
+Prérequis : un VPS Ubuntu 24.04 avec 4 Go de RAM (8 Go avec DeerFlow), votre clé SSH, et le DNS du domaine pointant vers le serveur.
+
+**Une seule commande.** Le script clone lui-même le dépôt :
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/<compte>/<depot>/main/install.sh -o install.sh
-sudo bash install.sh --domain opportora.com --email vous@exemple.com --repo <compte>/<depot> \
-     --token <jeton GitHub en lecture si le dépôt est privé> --admin-ips "<votre IP>/32" [--with-deerflow]
+curl -fsSL https://raw.githubusercontent.com/optimiumnexusllc/opportora/main/install.sh \
+  | sudo bash -s -- --domain opportora.com --email vous@exemple.com
 ```
 
-Le script enchaîne, dans l'ordre :
-1. la sécurisation du serveur ;
-2. la construction de l'image ;
-3. le démarrage de toute la pile : PostgreSQL, Redis, application, planificateur et Caddy avec HTTPS automatique ;
-4. les migrations ;
-5. la création du compte administrateur, avec un mot de passe provisoire affiché.
+**Ou, avec le `git clone` explicite :**
 
-Il indique ensuite la configuration DNS et les secrets GitHub à créer. On peut le relancer sans risque.
+```bash
+sudo apt-get update && sudo apt-get install -y git
+sudo git clone https://github.com/optimiumnexusllc/opportora.git /opt/opportora/src
+sudo bash /opt/opportora/src/install.sh --domain opportora.com --email vous@exemple.com
+```
 
-**Ensuite, à chaque `git push` sur `main` :**
-1. Contrôles : tests, analyses de sécurité, migrations sur un vrai PostgreSQL, scan de l'image.
-2. Publication de l'image.
-3. Déploiement : sauvegarde chiffrée, migrations, redémarrage, contrôle de santé.
-4. **Retour automatique à la version précédente** si le contrôle échoue.
+Le script enchaîne huit étapes :
+1. vérifications préalables ;
+2. sécurisation du serveur ;
+3. code source ;
+4. secrets ;
+5. image testée par la CI ;
+6. démarrage, migrations et HTTPS ;
+7. administrateur et tâches planifiées ;
+8. bilan de santé.
+
+Il est idempotent : relancez-le pour réparer.
+
+Avec `--env-file cles.env --auto-update`, la mise en service est complète en une fois : clés des services et mises à jour nocturnes.
+
+Mises à jour, au choix :
+- `opportora update` ;
+- automatiques, avec `sudo opportora auto-update on` ;
+- à chaque `git push` sur `main`.
+
+Dans tous les cas : sauvegarde, migrations, contrôle de santé et **retour automatique à la version précédente** en cas d'échec.
 
 | Commande `opportora` | Effet |
 |---|---|
-| `status` · `logs [service]` | État et journaux |
-| `update <image>` · `build` · `rollback` | Mise à jour, reconstruction locale, retour arrière |
-| `backup` · `restore <fichier>` | Sauvegardes chiffrées |
-| `veille [sources]` · `sources` | Veille immédiate, santé des portails |
-| `create-admin` · `reset-2fa` · `revoke-sessions <e-mail>` | Gestion des comptes sensibles |
+| `doctor` · `status` · `logs` | Bilan de santé complet, état, journaux |
+| `update` · `rollback` · `auto-update on` | Mises à jour |
+| `config` · `config wizard` · `config set CLÉ VALEUR` | Clés des services |
+| `github` | Préparer le déploiement continu |
+| `backup` · `restore` · `backups` | Sauvegardes chiffrées |
+| `veille` · `sources` · `create-admin` | Plateforme |
+
+👉 Procédure complète, avec toutes les commandes : [docs/DEPLOIEMENT.md](docs/DEPLOIEMENT.md).
 
 ## Avant le lancement commercial
 

@@ -1,7 +1,7 @@
 # Mise en service d'Opportora — guide pas à pas
 
 Ce guide part de zéro et aboutit à une plateforme en ligne sur `https://opportora.com`, avec déploiement automatique,
-application mobile et paiements. Comptez une demi-journée pour les étapes 1 à 7.
+application mobile et paiements. Comptez une heure pour les étapes 1 à 6.
 
 ---
 
@@ -23,72 +23,68 @@ Chez le registraire, créez deux enregistrements A, chacun vers l'IP du serveur 
 - `opportora.com` ;
 - `www.opportora.com`.
 
-## 4. Jeton de lecture GitHub (dépôt privé)
-GitHub → Settings → Developer settings → **Fine-grained tokens** → Generate :
-- Repository access : `optimiumnexusllc/opportora` uniquement
-- Permissions : **Contents : Read-only** · Expiration : 30 jours
-
-Le script ne garde pas ce jeton sur le disque après l'installation.
-
-## 5. Installation tout-en-un
-Connectez-vous au serveur (`ssh root@IP`), puis :
+## 4. Installation tout-en-un
+Connectez-vous au serveur (`ssh root@IP`), puis lancez :
 ```bash
-curl -fsSL -H "Authorization: Bearer <JETON>" \
-  https://raw.githubusercontent.com/optimiumnexusllc/opportora/main/install.sh -o install.sh
-sudo bash install.sh --domain opportora.com --email <votre e-mail> \
-  --repo optimiumnexusllc/opportora --token <JETON> --admin-ips "<votre IP publique>/32"
+sudo apt-get update && sudo apt-get install -y git
+sudo git clone https://github.com/optimiumnexusllc/opportora.git /opt/opportora/src
+sudo bash /opt/opportora/src/install.sh --domain opportora.com --email <votre e-mail> --auto-update
 ```
 
-Le script ne demande rien pendant l'exécution.
+Équivalent en une ligne :
+```bash
+curl -fsSL https://raw.githubusercontent.com/optimiumnexusllc/opportora/main/install.sh | sudo bash -s -- --domain opportora.com --email <votre e-mail> --auto-update
+```
 
-À la fin, **copiez en lieu sûr, hors du serveur**, dans un gestionnaire de mots de passe :
-- la **phrase de chiffrement des sauvegardes** (`BACKUP_PASSPHRASE`) ;
-- la **clé privée de déploiement** affichée, pour GitHub ;
-- le **mot de passe provisoire administrateur**.
+Le détail des options et des étapes est dans [DEPLOIEMENT.md](DEPLOIEMENT.md).
 
-> Votre IP change souvent ? Laissez `--admin-ips` de côté : la console reste protégée par mot de passe
-> et double authentification. Vous pourrez restreindre plus tard dans `/opt/opportora/.env` (`ADMIN_ALLOW_IPS`).
+À la fin, **copiez hors du serveur**, dans un gestionnaire de mots de passe :
+- la phrase de chiffrement des sauvegardes : `opportora config get BACKUP_PASSPHRASE` ;
+- le mot de passe provisoire administrateur : `sudo cat /root/opportora-identifiants.txt`. Supprimez ensuite ce fichier.
 
-## 6. Premier accès
-1. Ouvrez `https://opportora.com`. Le certificat HTTPS est obtenu automatiquement en une à deux minutes, une fois le DNS propagé.
+## 5. Premier accès
+1. Ouvrez `https://opportora.com`. Le certificat HTTPS est obtenu en une à deux minutes, une fois le DNS propagé.
 2. Connectez-vous avec l'e-mail administrateur et le mot de passe provisoire.
-3. Allez dans **Sécurité** et faites deux choses :
-   - **changez le mot de passe** ;
-   - **activez la double authentification** (Google Authenticator, Microsoft Authenticator ou Aegis).
+3. Allez dans **Sécurité** : changez le mot de passe, puis activez la double authentification.
 4. La console **/admin** est alors accessible.
 
-## 7. Clés des services (`/opt/opportora/.env`)
-Éditez le fichier avec `sudo -u deploy nano /opt/opportora/.env`, puis appliquez avec `opportora restart`.
+## 6. Clés des services
+```bash
+opportora config          # état : ce qui est configuré, ce qui manque
+opportora config wizard   # assistant pas à pas
+```
 
 | Service | Variables | Où l'obtenir |
 |---|---|---|
-| Analyse IA (au choix) | `OPP_ANALYZER_MODE=llm`, `OPP_LLM_API_KEY`, `OPP_LLM_MODEL` | Fournisseur LLM compatible OpenAI |
-| Navigation agentique | `OPENAI_API_KEY` (ou autre modèle via `OPP_BROWSER_USE_LLM`) | Idem |
+| Analyse IA | `OPP_LLM_API_KEY`, `OPP_LLM_MODEL` | Fournisseur compatible OpenAI |
+| Agent de navigation | `OPENAI_API_KEY` (ou autre modèle via `OPP_BROWSER_USE_LLM`) | Idem |
 | E-mails | `OPP_SMTP_*` | Brevo, Amazon SES, Postmark… Configurez SPF, DKIM et DMARC sur opportora.com |
-| Paiement par carte en USD et EUR | `OPP_STRIPE_SECRET_KEY`, `OPP_STRIPE_WEBHOOK_SECRET` | Compte Stripe d'OPTIMIUM NEXUS LLC. Webhook : `https://opportora.com/api/billing/stripe/webhook`, événement `checkout.session.completed` |
-| Mobile Money (plus tard) | `OPP_CINETPAY_*`, `OPP_PAYSTACK_SECRET_KEY` | Demandent en général une société enregistrée dans le pays (voir § 11) |
-| WhatsApp | `OPP_WHATSAPP_TOKEN`, `OPP_WHATSAPP_PHONE_ID` | Meta WhatsApp Cloud API, avec un modèle de message approuvé |
+| Carte en USD et EUR | `OPP_STRIPE_SECRET_KEY`, `OPP_STRIPE_WEBHOOK_SECRET` | Stripe d'OPTIMIUM NEXUS LLC. Webhook : `https://opportora.com/api/billing/stripe/webhook`, événement `checkout.session.completed` |
+| Mobile Money | `OPP_CINETPAY_*`, `OPP_PAYSTACK_SECRET_KEY` | Demandent en général une société enregistrée dans le pays |
+| WhatsApp | `OPP_WHATSAPP_TOKEN`, `OPP_WHATSAPP_PHONE_ID`, `OPP_WHATSAPP_VERIFY_TOKEN`, `OPP_WHATSAPP_APP_SECRET` | Meta WhatsApp Cloud API ; webhook `https://opportora.com/api/whatsapp/webhook` |
 | Mentions légales | `OPP_HOSTING_PROVIDER` | Nom et adresse de votre hébergeur |
 
 Pour les paiements en euros, activez un solde EUR dans Stripe → Paramètres → Règlement, et ajoutez un compte bancaire en euros.
-Sans cela, Stripe convertit les euros en dollars.
 
-## 8. Déploiement continu (GitHub)
-Dans le dépôt → **Settings → Secrets and variables → Actions** :
-- **Secrets** :
-  - `VPS_HOST` (IP du serveur) ;
-  - `VPS_USER` = `deploy` ;
-  - `VPS_SSH_KEY` (la clé privée affichée à l'étape 5).
-- **Variables** : `OPP_DOMAIN` = `opportora.com`.
+## 7. Mises à jour
+- **Automatiques :** `sudo opportora auto-update on`, déjà actif si vous avez installé avec `--auto-update`. Chaque nuit, la dernière version validée par la CI est installée.
+- **À la demande :** `opportora update`.
 
-Puis **Settings → Branches** : protégez `main` en exigeant que les contrôles « CI » et « Sécurité » passent avant fusion.
-Ensuite, chaque modification fusionnée dans `main` est testée, analysée, construite et déployée. En cas d'échec du contrôle de santé, la version précédente est restaurée automatiquement.
+Dans les deux cas : sauvegarde, migrations, contrôle de santé, et retour automatique en arrière en cas d'échec.
+
+## 8. Déploiement continu (GitHub, facultatif)
+```bash
+sudo opportora github
+```
+La commande affiche les secrets à créer dans GitHub (`VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`) et la variable `OPP_DOMAIN`.
+
+Protégez ensuite `main` : **Settings → Branches**, en exigeant les contrôles « CI » et « Sécurité ». Chaque modification fusionnée est alors testée, publiée et déployée, avec retour arrière automatique.
 
 ## 9. DeerFlow (analyse approfondie des dossiers, facultatif)
 ```bash
-sudo -u deploy /opt/opportora/scripts/install_deerflow.sh
+opportora deerflow
 ```
-Suivez les trois étapes affichées : tunnel SSH, création du jeton DeerFlow, puis `OPP_ANALYZER_MODE=deerflow`.
+Suivez les étapes affichées : tunnel SSH, création du jeton, puis `opportora config set OPP_DEERFLOW_TOKEN …`.
 
 ## 10. Portails d'appels d'offres
 ```bash
@@ -109,7 +105,7 @@ opportora veille bceao     # lance une veille sur une source
    - Politique de confidentialité à indiquer : `https://opportora.com/confidentialite`.
    - Suppression de compte : depuis la page Sécurité du site.
 
-## 10 bis. Fonctions avancées
+## 12. Fonctions avancées
 | Fonction | À configurer |
 |---|---|
 | Analyse par l'IA, lecture des dossiers, réponses de l'assistant, rédaction | `OPP_LLM_API_KEY` (et `OPP_LLM_MODEL`) ; `OPP_ANALYZER_MODE=auto` |
@@ -121,7 +117,7 @@ opportora veille bceao     # lance une veille sur une source
 
 L'OCR des dossiers scannés est inclus dans l'image Docker (Tesseract). Détails : [FONCTIONNALITES.md](FONCTIONNALITES.md).
 
-## 11 bis. Marques blanches (facultatif)
+## 13. Marques blanches (facultatif)
 1. Console **Administration › Marques** : créez la marque du partenaire, réglez son thème, ses textes, ses tarifs et ses mentions légales.
 2. Onglet **Domaines** : ajoutez son domaine, faites créer chez son registraire le CNAME vers votre domaine et l'enregistrement TXT affiché, puis cliquez sur **Vérifier**. Le certificat HTTPS est émis à la première visite.
 3. Onglet **Administrateurs** : confiez la marque au compte du partenaire (double authentification obligatoire).
@@ -129,7 +125,7 @@ L'OCR des dossiers scannés est inclus dans l'image Docker (Tesseract). Détails
 
 Tout est détaillé dans [MARQUE_BLANCHE.md](MARQUE_BLANCHE.md).
 
-## 12. Juridique et conformité (avant l'ouverture commerciale)
+## 14. Juridique et conformité (avant l'ouverture commerciale)
 - [ ] Faire relire les CGU, la politique de confidentialité et les mentions légales par un juriste (`app/templates/legal.html`).
 - [ ] Recherche d'antériorité puis dépôt de la marque **Opportora** : OAPI (17 pays africains), et OMPI (Madrid) pour l'international.
 - [ ] Déclaration du traitement de données auprès des autorités des pays visés (ARTCI en Côte d'Ivoire, CDP au Sénégal…).
@@ -139,14 +135,9 @@ Tout est détaillé dans [MARQUE_BLANCHE.md](MARQUE_BLANCHE.md).
 - [ ] Test d'intrusion externe.
 - [ ] Contrat de marque blanche type (licence, reversement, responsabilité des données, mentions légales du partenaire).
 
-## 13. Exploitation au quotidien
-| Besoin | Commande (sur le serveur) |
-|---|---|
-| État et version | `opportora status` |
-| Journaux | `opportora logs web` · `opportora logs scheduler` |
-| Sauvegarde immédiate | `opportora backup` (automatique chaque nuit à 03:30 UTC) |
-| Restauration | `opportora restore backups/<fichier>.sql.gz.enc` |
-| Revenir à la version précédente | `opportora rollback` |
-| Gérer un compte | `opportora create-admin <e-mail>` · `opportora reset-2fa <e-mail>` · `opportora revoke-sessions <e-mail>` |
+## 15. Exploitation au quotidien
+Toutes les commandes : [DEPLOIEMENT.md § 5](DEPLOIEMENT.md#5-exploitation-courante).
+
+Chaque matin, `opportora doctor` vérifie les services, le HTTPS, le DNS, le disque, les sauvegardes, la veille et l'IA. Il vous écrit si quelque chose ne va pas.
 
 Testez une **restauration** une fois par trimestre sur un serveur de test : une sauvegarde qu'on n'a jamais restaurée n'est pas une sauvegarde.

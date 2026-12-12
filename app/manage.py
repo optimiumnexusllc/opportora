@@ -66,6 +66,46 @@ def user_action(email: str, action: str) -> int:
     return 0
 
 
+def notify_admin(subject: str, body: str) -> int:
+    """Message à l'exploitant (bilan de santé, échec de mise à jour automatique), par e-mail."""
+    from html import escape
+
+    from .config import get_settings
+    from .notify import send_email
+
+    to = get_settings().admin_email
+    html = "<pre style='font-family:ui-monospace,Menlo,monospace;font-size:13px'>" + escape(body[:20000]) + "</pre>"
+    sent = send_email(to, subject[:200], html, text=body[:20000])
+    print(f"✔ Message envoyé à {to}" if sent else "⚠ SMTP non configuré : message non envoyé")
+    return 0
+
+
+def health_report() -> int:
+    """Indicateurs internes pour « opportora doctor » : une ligne clé=valeur par indicateur."""
+    from datetime import UTC, datetime
+
+    from sqlalchemy import func, select
+
+    from .db import SessionLocal
+    from .health import ai_status
+    from .models import Company, Run, SourceHealth, Tender
+
+    with SessionLocal() as db:
+        last = db.scalar(select(func.max(Run.started_at)))
+        if last is not None and last.tzinfo is None:
+            last = last.replace(tzinfo=UTC)
+        hours = round((datetime.now(UTC) - last).total_seconds() / 3600, 1) if last else -1
+        failing = db.scalar(select(func.count(SourceHealth.source_id)).where(SourceHealth.consecutive_failures >= 3)) or 0
+        print(f"last_run_hours={hours}")
+        print(f"sources_failing={failing}")
+        print(f"tenders={db.scalar(select(func.count(Tender.id))) or 0}")
+        print(f"companies={db.scalar(select(func.count(Company.id))) or 0}")
+    ai = ai_status()
+    print(f"analyzer={ai['analyzer']}")
+    print(f"agent={'on' if ai['agent'] else 'off'}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="manage")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -75,9 +115,17 @@ def main(argv: list[str] | None = None) -> int:
     ca.add_argument("--company", default="Opérateur de la plateforme")
     for name in ("reset-2fa", "revoke-sessions"):
         sub.add_parser(name).add_argument("email")
+    n = sub.add_parser("notify")
+    n.add_argument("subject")
+    n.add_argument("body", nargs="?", default="")
+    sub.add_parser("health")
     a = p.parse_args(argv)
     if a.cmd == "create-admin":
         return create_admin(a.email, a.country.upper(), a.company)
+    if a.cmd == "notify":
+        return notify_admin(a.subject, a.body or sys.stdin.read())
+    if a.cmd == "health":
+        return health_report()
     return user_action(a.email, a.cmd)
 
 
