@@ -105,7 +105,13 @@ export OPP_DIR=$DIR
 mkdir -p "$OPP_LOG_DIR" && chmod 750 "$OPP_LOG_DIR"
 LOG="$OPP_LOG_DIR/install-$(date -u +%Y%m%d-%H%M%S).log"
 exec > >(tee -a "$LOG") 2>&1
-trap 'err "Échec à la ligne $LINENO. Journal complet : $LOG"; err "Corrigez la cause puis relancez la même commande : l installation reprend là où elle s est arrêtée."' ERR
+# shellcheck disable=SC2329  # appelée par le piège ERR
+on_error() {
+  [ -n "${FAILED:-}" ] && return; FAILED=1
+  err "Échec à la ligne $1. Journal complet : $LOG"
+  err "Corrigez la cause puis relancez la même commande : l'installation reprend là où elle s'est arrêtée."
+}
+trap 'on_error $LINENO' ERR
 
 # ------------------------------------------------------------------------ assistant ---
 ask() {  # ask VARIABLE "Question" [défaut]
@@ -148,15 +154,26 @@ else ok "Mémoire : ${MEM_MB} Mo"; fi
 DISK_GB=$(df -BG --output=avail "$(dirname "$DIR")" 2>/dev/null | tail -1 | tr -dc 0-9)
 [ "${DISK_GB:-0}" -ge 10 ] || die "Espace disque insuffisant : ${DISK_GB:-0} Go libres (20 Go recommandés)"
 if [ "$DISK_GB" -lt 20 ]; then warn "Disque : ${DISK_GB} Go libres (20 Go recommandés)"; else ok "Disque : ${DISK_GB} Go libres"; fi
-for port in 80 443; do
-  holder=$(ss -ltnp "sport = :$port" 2>/dev/null | awk 'NR>1 {print $NF}' | head -1)
-  if [ -n "$holder" ] && ! printf '%s' "$holder" | grep -q docker; then
-    die "Le port $port est déjà utilisé ($holder). Arrêtez ce service (ex. systemctl disable --now apache2 nginx)."
+port_holder() {  # processus qui écoute sur le port, vide si le port est libre
+  if command -v ss >/dev/null; then
+    { ss -ltnpH "sport = :$1" 2>/dev/null || true; } | awk '{print $NF}' | head -1
+  elif (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; then
+    echo "un autre service"
   fi
-done
-ok "Ports 80 et 443 disponibles"
-curl -fsS --max-time 10 -o /dev/null https://github.com || die "Pas d'accès à github.com depuis ce serveur."
-ok "Accès Internet"
+}
+if command -v docker >/dev/null && docker ps --format '{{.Names}}' 2>/dev/null | grep -q '^opportora-caddy'; then
+  ok "Ports 80 et 443 : déjà servis par Opportora"
+else
+  for port in 80 443; do
+    holder=$(port_holder "$port")
+    if [ -n "$holder" ] && ! printf '%s' "$holder" | grep -q docker; then
+      die "Le port $port est déjà utilisé ($holder). Arrêtez ce service (ex. systemctl disable --now apache2 nginx)."
+    fi
+  done
+  ok "Ports 80 et 443 disponibles"
+fi
+if GIT_HTTP_LOW_SPEED_LIMIT=1000 GIT_HTTP_LOW_SPEED_TIME=20 git_auth -C "$SRC" ls-remote -q origin HEAD >/dev/null 2>&1; then ok "Accès au dépôt GitHub"
+else die "Pas d'accès au dépôt GitHub depuis ce serveur (réseau, pare-feu sortant ou jeton)."; fi
 PUBLIC_IP=$(curl -fsS --max-time 8 https://api.ipify.org 2>/dev/null || hostname -I | awk '{print $1}')
 if [ "$DOMAIN" != localhost ]; then
   RESOLVED=$(getent ahostsv4 "$DOMAIN" 2>/dev/null | awk 'NR==1 {print $1}')
