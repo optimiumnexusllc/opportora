@@ -1,0 +1,7 @@
+# Faux positifs vérifiés manuellement (12/12/2026) — empreintes exactes : tout nouveau secret reste détecté.
+# Mots de passe fictifs des tests automatiques
+7814cf3a1cc16d81b8a3795f7ee529578795ee8c:tests/test_api.py:generic-api-key:20
+7814cf3a1cc16d81b8a3795f7ee529578795ee8c:tests/test_api.py:generic-api-key:75
+# Texte d'exemple de .env.example (« remplacez-par-une-longue-chaine… »), retiré depuis
+fb3ab82ce555f9db9c20899f102e573a19a8fc86:.env.example:generic-api-key:6
+02c3423984ba683252b0e89004c145c5f3ecc732:.env.example:generic-api-key:6
