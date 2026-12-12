@@ -20,6 +20,17 @@
       </div>
     </div>
   </section>
+  <section class="settings-section" id="capacite">
+    <header><h2>{{ t('capacity') }}</h2><p>{{ t('capacity_help') }}</p></header>
+    <div class="panel">
+      <div class="field-row">
+        <div class="field"><label for="turnover">{{ t('annual_turnover') }} ({{ company.currency }})</label><input id="turnover" name="annual_turnover" inputmode="numeric" class="num" value="{{ '%.0f'|format(company.annual_turnover) if company.annual_turnover is not none else '' }}"></div>
+        <div class="field"><label for="years">{{ t('years_in_business') }}</label><input id="years" name="years_in_business" inputmode="numeric" class="num" value="{{ company.years_in_business if company.years_in_business is not none else '' }}"></div>
+        <div class="field"><label for="similar">{{ t('similar_contracts') }}</label><input id="similar" name="similar_contracts" inputmode="numeric" class="num" value="{{ company.similar_contracts if company.similar_contracts is not none else '' }}"></div>
+        <div class="field"><label for="staff">{{ t('staff_count') }}</label><input id="staff" name="staff_count" inputmode="numeric" class="num" value="{{ company.staff_count if company.staff_count is not none else '' }}"></div>
+      </div>
+    </div>
+  </section>
   <section class="settings-section">
     <header><h2>{{ t('countries_watched') }}</h2><p>{{ t('countries_help') }}</p></header>
     <div class="panel">

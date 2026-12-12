@@ -10,6 +10,10 @@ RUN if [ "$WITH_AGENTS" = "1" ]; then \
       apt-get update && apt-get install -y --no-install-recommends chromium fonts-liberation fonts-noto-core \
       && rm -rf /var/lib/apt/lists/* ; fi
 
+# Reconnaissance de texte (OCR) des dossiers d'appel d'offres scannés : français, anglais, portugais, arabe
+RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-fra tesseract-ocr-eng \
+      tesseract-ocr-por tesseract-ocr-ara && rm -rf /var/lib/apt/lists/*
+
 COPY requirements.txt requirements-agents.txt ./
 RUN pip install -r requirements.txt && if [ "$WITH_AGENTS" = "1" ]; then pip install -r requirements-agents.txt; fi
 

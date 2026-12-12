@@ -409,3 +409,27 @@ tbody tr:hover { background: color-mix(in srgb, var(--primary) 3%, var(--surface
 .vault-note { margin: -4px 0 8px 36px; font-size: 13px; color: var(--muted); }
 .vault-note.bad { color: var(--danger); }
 .upload { display: grid; gap: var(--s4); grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); align-items: end; }
+
+/* Décision « on y va ou pas » */
+.decision { border-left: 4px solid var(--line-strong); }
+.decision-go { border-left-color: var(--primary); }
+.decision-a_etudier { border-left-color: var(--accent); }
+.decision-no_go { border-left-color: var(--danger); }
+.decision-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--s2); }
+.decision-head h2 { margin: 0; font-size: 19px; }
+.verdict { font: 750 17px/1.2 var(--font-heading); }
+.decision-go .verdict { color: var(--primary); }
+.decision-a_etudier .verdict { color: color-mix(in srgb, var(--accent) 70%, var(--ink)); }
+.decision-no_go .verdict { color: var(--danger); }
+.criteria { list-style: none; margin: var(--s3) 0; padding: 0; display: grid; gap: 6px; }
+.criteria li { display: flex; gap: var(--s2); align-items: flex-start; font-size: 15px; }
+.criteria .dot { flex: none; width: 10px; height: 10px; border-radius: 50%; margin-top: 7px; background: var(--line-strong); }
+.crit-ok .dot { background: var(--primary); }
+.crit-warn .dot { background: var(--accent); }
+.crit-fail .dot { background: var(--danger); }
+.crit-unknown .dot { background: transparent; border: 1.5px solid var(--line-strong); }
+.dossier-upload { border-top: 1px solid var(--line); padding-top: var(--s3); margin-top: var(--s3); }
+.dossier-upload label { font-size: 14px; }
+.tag.verdict-go { background: var(--tint); }
+.tag.verdict-a_etudier { background: var(--accent-tint); color: color-mix(in srgb, var(--accent) 55%, var(--ink)); }
+.tag.verdict-no_go { background: var(--danger-tint); color: var(--danger); }

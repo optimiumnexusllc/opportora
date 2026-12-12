@@ -10,6 +10,25 @@
 
 <div class="dossier">
   <div>
+    {% if verdict %}
+    <section class="doc decision decision-{{ verdict.decision }}" id="decision">
+      <div class="decision-head">
+        <h2>{{ t('gng_title') }}</h2>
+        <span class="verdict">{{ t('gng_' ~ verdict.decision) }}</span>
+      </div>
+      <ul class="criteria">
+        {% for c in verdict.criteria %}<li class="crit-{{ c.status }}"><span class="dot" aria-hidden="true"></span><span>{{ criterion_text(c, lang) }}</span></li>{% endfor %}
+      </ul>
+      {% if verdict.requirements.key_risks %}<h3 style="font-size:15px;margin-top:12px">{{ t('gng_risks') }}</h3><ul class="small">{% for r in verdict.requirements.key_risks %}<li>{{ r }}</li>{% endfor %}</ul>{% endif %}
+      <p class="muted small">{% if dossier %}{{ t('gng_source_dossier', file=dossier.filename, pages=dossier.pages, ocr=t('gng_ocr') if dossier.ocr else '') }}{% else %}{{ t('gng_source_notice') }}{% endif %}{% if verdict.engine == 'ai' %} {{ t('gng_ai') }}{% endif %}</p>
+      {% if user.company.annual_turnover is none or user.company.years_in_business is none %}<p class="small"><a href="/app/profil#capacite">{{ t('gng_capacity_hint') }}</a></p>{% endif %}
+      {% if dossier_error %}<div class="notice error" role="alert"><p>{{ t('gng_err_pdf') }}</p></div>{% endif %}
+      <form method="post" action="/app/ao/{{ tender.id }}/dossier" enctype="multipart/form-data" class="dossier-upload no-print">{{ csrf_field() }}
+        <label for="dao">{{ t('gng_replace') if dossier else t('gng_upload') }}</label>
+        <div class="filters"><input id="dao" type="file" name="file" accept="application/pdf" required><button class="btn secondary small">{{ t('gng_upload_btn') }}</button></div>
+      </form>
+    </section>
+    {% endif %}
     <section class="doc">
       <dl class="facts">
         <div><dt>{{ t('deadline_full') }}</dt><dd>{{ tender.deadline.strftime('%d/%m/%Y') if tender.deadline else t('to_check') }} {% if tender.deadline %}{{ due(tender.deadline, t) }}{% endif %}</dd></div>

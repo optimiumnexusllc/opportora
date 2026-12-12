@@ -21,6 +21,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.12", cache: pip}
+      - name: Reconnaissance de texte (OCR) pour les tests des dossiers scannés
+        run: sudo apt-get update -q && sudo apt-get install -y -q tesseract-ocr tesseract-ocr-fra
       - run: pip install -r requirements-dev.txt
       - name: Lint
         run: ruff check .

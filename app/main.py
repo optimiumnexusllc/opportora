@@ -198,6 +198,20 @@ def money(amount: float | None, currency: str) -> str:
 templates.env.globals["money"] = money
 
 
+def _num(value: str) -> float | None:
+    raw = (value or "").replace(" ", "").replace("\u00a0", "").replace(",", ".")
+    try:
+        v = float(raw) if raw else None
+    except ValueError:
+        return None
+    return v if v is None or 0 <= v < 1e15 else None
+
+
+def _intval(value: str) -> int | None:
+    v = _num(value)
+    return int(v) if v is not None and v < 1e6 else None
+
+
 def _list(value: str | list | None) -> list[str]:
     if isinstance(value, list):
         return [v.strip() for v in value if v and v.strip()]
@@ -395,7 +409,8 @@ def api_device_delete(token: str, user: User = Depends(current_user), db: Sessio
 
 PROFILE_FIELDS = ("id", "name", "country", "currency", "language", "sectors", "keywords", "excluded_keywords",
                   "target_countries", "min_amount", "max_amount", "notify_email", "notify_whatsapp",
-                  "notify_telegram_chat", "scope", "open_to_partnership", "partnership_offer", "website", "is_foreign")
+                  "notify_telegram_chat", "scope", "open_to_partnership", "partnership_offer", "website", "is_foreign",
+                  "annual_turnover", "years_in_business", "similar_contracts", "staff_count")
 
 
 class ProfileIn(BaseModel):
@@ -413,6 +428,10 @@ class ProfileIn(BaseModel):
     notify_email: str | None = None
     notify_whatsapp: str | None = None
     notify_telegram_chat: str | None = None
+    annual_turnover: float | None = None
+    years_in_business: int | None = None
+    similar_contracts: int | None = None
+    staff_count: int | None = None
 
 
 def _plan(company: Company) -> billing.Plan:
@@ -876,6 +895,11 @@ def web_dashboard(request: Request, db: Session = Depends(get_db)):
     order = {"pertinence": (Match.score.desc(), Match.id.desc()), "recents": (Match.id.desc(),)}.get(
         sort, (Tender.deadline.is_(None), Tender.deadline.asc(), Match.score.desc()))
     matches = list(db.scalars(q.order_by(*order).limit(200)))
+    from . import gonogo
+
+    verdicts = {m.id: gonogo.evaluate(user.company, m.tender, gonogo.tender_requirements(m.tender), None,
+                                      gonogo.days_until(m.tender.deadline)).decision for m in matches}
+    db.commit()
     base = select(func.count(Match.id)).join(Tender).where(Match.company_id == user.company_id)
     counts = {
         "ouverts": db.scalar(base.where(Match.status.in_(("new", "saved")),
@@ -888,7 +912,8 @@ def web_dashboard(request: Request, db: Session = Depends(get_db)):
     countries = sorted({c for c in db.scalars(select(Tender.country).join(Match).where(
         Match.company_id == user.company_id).distinct()) if c in COUNTRIES})
     return page(request, "dashboard.html", user, company=user.company, matches=matches, view=view, sort=sort,
-                country=country, countries=countries, counts=counts, now=now, active=billing.is_active(user.company))
+                country=country, countries=countries, counts=counts, now=now, active=billing.is_active(user.company),
+                verdicts=verdicts)
 
 
 @app.get("/app/ao/{tender_id}", response_class=HTMLResponse)
@@ -904,7 +929,14 @@ def web_tender(tender_id: int, request: Request, db: Session = Depends(get_db)):
 
     checklist = checklist_for_company(tender, user.company)
     statuses = vault.checklist_status(vault.documents(db, user.company_id), checklist, tender.deadline)
+    from . import gonogo
+    from .web_gonogo import verdict_for
+
+    verdict, dossier = verdict_for(db, user.company, tender) if m else (None, None)
+    db.commit()  # critères de l'avis mis en cache
     return page(request, "tender.html", user, tender=tender, match=m, checklist=checklist, statuses=statuses,
+                verdict=verdict, dossier=dossier, criterion_text=gonogo.criterion_text,
+                dossier_error=request.query_params.get("dossier") == "erreur",
                 auto_ready=vault.ready_indexes(statuses), kind_label=vault.kind_label,
                 partners=partners_for(db, user.company, tender), sent=request.query_params.get("sent"),
                 plan=_plan(user.company))
@@ -988,7 +1020,8 @@ def web_profile(request: Request, sectors: list[str] = Form([]), target_countrie
                 keywords: str = Form(""), excluded_keywords: str = Form(""), min_amount: str = Form(""),
                 max_amount: str = Form(""), language: str = Form("fr"), scope: str = Form("africa"),
                 open_to_partnership: str = Form(""), partnership_offer: str = Form(""), website: str = Form(""),
-                notify_email: str = Form(""),
+                annual_turnover: str = Form(""), years_in_business: str = Form(""), similar_contracts: str = Form(""),
+                staff_count: str = Form(""), notify_email: str = Form(""),
                 notify_whatsapp: str = Form(""), notify_telegram_chat: str = Form(""), db: Session = Depends(get_db)):
     user = _web_user(request, db)
     if not user:
@@ -1014,6 +1047,9 @@ def web_profile(request: Request, sectors: list[str] = Form([]), target_countrie
     c.open_to_partnership = bool(open_to_partnership)
     c.partnership_offer, c.website = partnership_offer.strip()[:2000], website.strip()[:300]
     c.notify_email, c.notify_whatsapp, c.notify_telegram_chat = notify_email, notify_whatsapp, notify_telegram_chat
+    c.annual_turnover = _num(annual_turnover)
+    c.years_in_business, c.similar_contracts, c.staff_count = (
+        _intval(years_in_business), _intval(similar_contracts), _intval(staff_count))
     db.commit()
     from .pipeline import backfill_company
 
@@ -1130,11 +1166,15 @@ app.include_router(admin_router)
 app.include_router(admin_brands_router)
 app.include_router(brand_router)
 
+from .web_gonogo import api as gonogo_api  # noqa: E402
+from .web_gonogo import router as gonogo_router  # noqa: E402
 from .web_vault import api as vault_api  # noqa: E402
 from .web_vault import router as vault_router  # noqa: E402
 
 app.include_router(vault_router)
 app.include_router(vault_api)
+app.include_router(gonogo_router)
+app.include_router(gonogo_api)
 
 
 @app.post("/app/securite/supprimer-compte", dependencies=CSRF)
@@ -1157,9 +1197,9 @@ def web_delete_account(request: Request, password: str = Form(...), confirm: str
 
 def company_data_models() -> list:
     """Tables dont chaque ligne appartient à une entreprise et disparaît avec elle."""
-    from .models import CompanyDocument
+    from .models import CompanyDocument, TenderDossier
 
-    return [CompanyDocument]
+    return [CompanyDocument, TenderDossier]
 
 
 def delete_user_account(db: Session, user: User, request: Request | None = None) -> None:

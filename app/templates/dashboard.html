@@ -53,6 +53,7 @@
       <h3><a href="/app/ao/{{ tn.id }}">{{ tn.title }}</a></h3>
       <div class="meta">{{ country_name(tn.country, lang) }}{% if tn.buyer %} — {{ tn.buyer }}{% endif %}{% if tn.amount %} — <span class="num">{{ money(tn.amount, tn.currency) }}</span>{% endif %}</div>
       <div class="why">
+        {% set vd = verdicts.get(m.id) %}{% if vd %}<span class="tag verdict-{{ vd }}">{{ t('gng_tag_' ~ vd) }}</span>{% endif %}
         {% if tn.international and tn.country != company.country %}<span class="tag gold">{{ t('open_intl') }}</span>{% endif %}
         {% for r in m.reasons[:3] %}{% set txt = reason_text(r, lang) %}{% if txt %}<span class="tag plain">{{ txt }}</span>{% endif %}{% endfor %}
       </div>

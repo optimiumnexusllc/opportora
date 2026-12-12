@@ -112,6 +112,9 @@ async def store_and_analyze(db: Session, raws: list[RawTender], analyzer=None) -
         t.international = international_status(blob, source_international=raw.zone == "INTERNATIONAL"
                                                or raw.source_id.startswith(INTERNATIONAL_SOURCES))
         t.local_partner = needs_local_partner(blob)
+        from .gonogo import extract_requirements
+
+        t.requirements = extract_requirements(blob)  # critères de qualification lus dans l'avis
         db.add(t)
         new.append(t)
     db.commit()

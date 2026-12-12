@@ -85,6 +85,11 @@ class Company(Base):
     suspended: Mapped[bool] = mapped_column(Boolean, default=False)  # bloqué par l'administrateur
     brand_id: Mapped[int | None] = mapped_column(ForeignKey("brands.id"), nullable=True, index=True)
     accepted_terms_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Capacité déclarée, comparée aux critères de qualification des dossiers (décision « on y va ou pas »)
+    annual_turnover: Mapped[float | None] = mapped_column(Float, nullable=True)  # chiffre d'affaires annuel moyen
+    years_in_business: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    similar_contracts: Mapped[int | None] = mapped_column(Integer, nullable=True)  # marchés similaires sur 5 ans
+    staff_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     @property
     def is_foreign(self) -> bool:
@@ -175,6 +180,7 @@ class Tender(Base):
     checklist: Mapped[list] = mapped_column(JSON, default=list)  # français
     checklist_en: Mapped[list] = mapped_column(JSON, default=list)
     categories: Mapped[list] = mapped_column(JSON, default=list)
+    requirements: Mapped[dict | None] = mapped_column(JSON, nullable=True)  # critères extraits de l'avis (gonogo)
     analysis_engine: Mapped[str] = mapped_column(String(20), default="")
 
     def summary_for(self, lang: str) -> str:
@@ -317,4 +323,21 @@ class CompanyDocument(Base):
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     reminded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     uploaded_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class TenderDossier(Base):
+    """Dossier d'appel d'offres (DAO) déposé par une entreprise : texte extrait et critères lus dedans."""
+
+    __tablename__ = "tender_dossiers"
+    __table_args__ = (UniqueConstraint("company_id", "tender_id", name="uq_tender_dossiers_company_tender"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), index=True)
+    tender_id: Mapped[int] = mapped_column(ForeignKey("tenders.id", ondelete="CASCADE"), index=True)
+    filename: Mapped[str] = mapped_column(String(200), default="")
+    pages: Mapped[int] = mapped_column(Integer, default=0)
+    ocr: Mapped[bool] = mapped_column(Boolean, default=False)
+    text: Mapped[str] = mapped_column(Text, default="")
+    requirements: Mapped[dict] = mapped_column(JSON, default=dict)
+    engine: Mapped[str] = mapped_column(String(20), default="rules")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
