@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from . import health
 from .billing import is_active
 from .config import get_settings
 from .db import SessionLocal
@@ -27,35 +28,60 @@ log = logging.getLogger("opportora.pipeline")
 INTERNATIONAL_SOURCES = ("worldbank", "afdb", "ungm", "undp", "isdb", "afreximbank", "au")
 
 
-async def collect_source(source: Source, mode: str) -> list[RawTender]:
-    """Choisit le moteur : API structurée si disponible, HTTP pour les pages simples, Browser-Use sinon."""
-    if source.engine == "worldbank":
-        return await WorldBankCollector().collect(source)
-    if source.engine == "ocds":
-        return await OCDSCollector().collect(source)
-    use_agent = mode == "browser_use" or (mode == "auto" and source.engine == "browser_use")
-    if not use_agent:
-        items = await HttpCollector().collect(source)
-        if items or mode != "auto":
-            return items
+async def _agent(source: Source) -> list[RawTender]:
     from .engines.collector_browseruse import BrowserUseCollector
 
     return await BrowserUseCollector().collect(source)
 
 
-async def collect_all(sources: list[Source], mode: str, concurrency: int = 4) -> tuple[list[RawTender], list[str]]:
+async def collect_source(source: Source, mode: str, escalate: bool = False) -> tuple[list[RawTender], str]:
+    """Choisit le moteur et renvoie (avis, moteur utilisé) : API structurée si disponible, lecture HTTP pour
+    les pages simples, agent de navigation IA (Browser-Use) pour les portails complexes, ou quand la lecture
+    simple échoue ou ne trouve rien (bascule décidée par la supervision des sources)."""
+    if source.engine == "worldbank":
+        return await WorldBankCollector().collect(source), "api"
+    if source.engine == "ocds":
+        return await OCDSCollector().collect(source), "api"
+    agent_ok = health.agent_available()
+    use_agent = agent_ok and (mode == "browser_use" or (mode == "auto" and (source.engine == "browser_use" or escalate)))
+    if use_agent:
+        return await _agent(source), "browser_use"
+    try:
+        items = await HttpCollector().collect(source)
+    except Exception:
+        if mode == "auto" and agent_ok:
+            return await _agent(source), "browser_use"
+        raise
+    if not items and mode == "auto" and agent_ok:
+        return await _agent(source), "browser_use"
+    return items, "http"
+
+
+async def collect_all(sources: list[Source], mode: str, concurrency: int = 4,
+                      db: Session | None = None) -> tuple[list[RawTender], list[str]]:
+    """Collecte en parallèle ; l'état de chaque source est enregistré pour la supervision."""
     sem = asyncio.Semaphore(concurrency)
     errors: list[str] = []
+    states = health.snapshot(db) if db is not None else {}
+    outcomes: list[tuple[str, int, str, str]] = []
 
     async def one(src: Source) -> list[RawTender]:
         async with sem:
             try:
-                return await collect_source(src, mode)
+                items, engine = await collect_source(src, mode, health.should_escalate(states.get(src.id)))
+                outcomes.append((src.id, len(items), "", engine))
+                return items
             except Exception as exc:  # noqa: BLE001
-                errors.append(f"{src.id}: {type(exc).__name__}: {exc}"[:300])
+                msg = f"{src.id}: {type(exc).__name__}: {exc}"[:300]
+                errors.append(msg)
+                outcomes.append((src.id, 0, msg, ""))
                 return []
 
     batches = await asyncio.gather(*(one(s) for s in sources))
+    if db is not None:
+        for source_id, count, error, engine in outcomes:
+            health.record(db, source_id, count, error, engine)
+        db.commit()
     return [t for b in batches for t in b], errors
 
 
@@ -193,12 +219,13 @@ async def run_daily(source_ids: list[str] | None = None, send: bool = True) -> d
         run = Run()
         db.add(run)
         db.commit()
-        raws, errors = await collect_all(sources, s.collector_mode)
+        raws, errors = await collect_all(sources, s.collector_mode, db=db)
         new = await store_and_analyze(db, raws)
         stats = {"sources": len(sources), "collected": len(raws), "new": len(new)}
         stats |= match_and_deliver(db, new, send=send)
         if send:
             stats |= send_reminders(db)
+            stats["sources_alerted"] = health.alert_admin(db)
         run.stats, run.errors, run.finished_at = stats, errors, datetime.now(UTC)
         db.commit()
         log.info("veille terminée %s (%d erreurs)", stats, len(errors))

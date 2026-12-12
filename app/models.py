@@ -270,3 +270,31 @@ class Run(Base):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     stats: Mapped[dict] = mapped_column(JSON, default=dict)
     errors: Mapped[list] = mapped_column(JSON, default=list)
+
+
+class SourceHealth(Base):
+    """État de chaque source, mis à jour à chaque veille : l'agent de supervision s'en sert pour
+    basculer une source vers l'agent de navigation IA et prévenir l'exploitant."""
+
+    __tablename__ = "source_health"
+    source_id: Mapped[str] = mapped_column(String(60), primary_key=True)
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_ok_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_count: Mapped[int] = mapped_column(Integer, default=0)
+    total_runs: Mapped[int] = mapped_column(Integer, default=0)
+    consecutive_failures: Mapped[int] = mapped_column(Integer, default=0)
+    consecutive_empty: Mapped[int] = mapped_column(Integer, default=0)
+    last_engine: Mapped[str] = mapped_column(String(20), default="")
+    last_error: Mapped[str] = mapped_column(String(500), default="")
+    escalated: Mapped[bool] = mapped_column(Boolean, default=False)  # confiée à l'agent IA après échecs répétés
+    alerted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    @property
+    def status(self) -> str:
+        if not self.total_runs:
+            return "jamais"
+        if self.consecutive_failures:
+            return "erreur"
+        if self.consecutive_empty:
+            return "vide"
+        return "ok"

@@ -4,7 +4,7 @@
 <header class="page-head"><div><h1>Vue d’ensemble</h1><p>État de la plateforme, des abonnements et de la veille.</p></div>
 <form method="post" action="/admin/veille">{{ csrf_field() }}<button class="btn secondary small">Lancer une veille de test</button></form></header>
 <div class="kpis">
-{% for label, key in [('Entreprises','companies'),('dont hors d’Afrique','foreign'),('Abonnements payants','active_paid'),('Essais en cours','trials'),('Encaissé sur 30 jours (USD)','revenue_30d_usd'),('Marques','brands'),('Appels d’offres','tenders'),('Nouveaux sur 24 h','tenders_24h'),('Alertes sur 24 h','matches_24h'),('Suspendues','suspended')] %}
+{% for label, key in [('Entreprises','companies'),('dont hors d’Afrique','foreign'),('Abonnements payants','active_paid'),('Essais en cours','trials'),('Encaissé sur 30 jours (USD)','revenue_30d_usd'),('Marques','brands'),('Appels d’offres','tenders'),('Nouveaux sur 24 h','tenders_24h'),('Alertes sur 24 h','matches_24h'),('Suspendues','suspended'),('Sources en panne','sick_sources')] %}
 <div><span>{{ label }}</span><b>{{ "{:,}".format(kpis[key] or 0).replace(",", " ") }}</b></div>{% endfor %}
 </div>
 <div class="cols">

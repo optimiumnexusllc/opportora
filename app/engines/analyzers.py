@@ -229,6 +229,22 @@ def last_ai_message(state: dict) -> str:
     raise ValueError("aucune réponse IA dans la sortie DeerFlow")
 
 
+def _configured(value: str) -> bool:
+    """Une valeur d'exemple (« dfp_... ») ne compte pas comme une clé."""
+    return bool(value) and not value.strip().endswith("...")
+
+
+def resolve_mode(mode: str | None = None) -> str:
+    """« auto » : l'agent DeerFlow s'il est configuré, sinon un modèle d'IA s'il y a une clé, sinon les règles."""
+    s = get_settings()
+    mode = mode or s.analyzer_mode
+    deerflow, llm = _configured(s.deerflow_token), _configured(s.llm_api_key)
+    if mode == "auto":
+        return "deerflow" if deerflow else "llm" if llm else "rules"
+    if mode == "deerflow" and not deerflow or mode == "llm" and not llm:
+        return "rules"  # moteur demandé mais non configuré : on ne bloque pas la veille
+    return mode if mode in ("deerflow", "llm") else "rules"
+
+
 def get_analyzer(mode: str | None = None):
-    mode = mode or get_settings().analyzer_mode
-    return {"deerflow": DeerFlowAnalyzer, "llm": LLMAnalyzer}.get(mode, RulesAnalyzer)()
+    return {"deerflow": DeerFlowAnalyzer, "llm": LLMAnalyzer}.get(resolve_mode(mode), RulesAnalyzer)()

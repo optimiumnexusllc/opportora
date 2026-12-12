@@ -42,7 +42,8 @@ class Settings(BaseSettings):
     # "deerflow" : agent DeerFlow (recherche approfondie, lecture du DAO, sous-agents)
     # "llm"      : appel direct à un LLM compatible OpenAI
     # "rules"    : extraction hors ligne par règles (aucune clé requise)
-    analyzer_mode: str = "rules"
+    # "auto"     : DeerFlow s'il est configuré, sinon le LLM s'il y a une clé, sinon les règles
+    analyzer_mode: str = "auto"
     deerflow_url: str = "http://host.docker.internal:2026"  # nginx de DeerFlow
     deerflow_token: str = ""  # Personal Access Token DeerFlow (dfp_...)
     deerflow_model: str = ""

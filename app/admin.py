@@ -69,6 +69,7 @@ def overview(request: Request, user: User = Depends(admin_web), db: Session = De
         "matches_24h": db.scalar(select(func.count(Match.id)).join(Tender).where(Tender.collected_at >= now - timedelta(days=1))),
         "partner_requests": db.scalar(select(func.count(PartnerRequest.id))),
         "suspended": db.scalar(select(func.count(Company.id)).where(Company.suspended.is_(True))),
+        "sick_sources": len(__import__("app.health", fromlist=["sick"]).sick(db)),
     }
     runs = db.scalars(select(Run).order_by(Run.id.desc()).limit(7)).all()
     alerts = db.scalars(select(AuditLog).where(AuditLog.action.in_(["login_locked", "totp_failed", "login_suspended"]))
@@ -157,8 +158,31 @@ def sources(request: Request, user: User = Depends(admin_web), db: Session = Dep
     last = db.scalar(select(Run).where(Run.finished_at.is_not(None)).order_by(Run.id.desc()))
     errors = {e.split(":", 1)[0]: e for e in (last.errors if last else [])}
     counts = dict(db.execute(select(Tender.source_id, func.count(Tender.id)).group_by(Tender.source_id)).all())
-    return _page(request, "admin_sources.html", user, sources=load_sources(include_disabled=True), errors=errors,
-                 counts=counts, last=last)
+    from . import health
+
+    states = health.snapshot(db)
+    srcs = load_sources(include_disabled=True)
+    summary = {k: 0 for k in ("ok", "vide", "erreur", "jamais")}
+    for src in srcs:
+        if src.enabled and src.url:
+            st = states.get(src.id)
+            summary[st.status if st else "jamais"] += 1
+    return _page(request, "admin_sources.html", user, sources=srcs, errors=errors, counts=counts, last=last,
+                 states=states, summary=summary, ai=health.ai_status())
+
+
+@router.post("/sources/{source_id}/reinitialiser", dependencies=CSRF)
+def source_reset(source_id: str, request: Request, user: User = Depends(admin_web), db: Session = Depends(get_db)):
+    """Après correction d'une source : remet ses compteurs à zéro et lui rend la lecture simple."""
+    from .models import SourceHealth
+
+    h = db.get(SourceHealth, source_id)
+    if h:
+        h.consecutive_failures = h.consecutive_empty = 0
+        h.escalated, h.alerted_at, h.last_error = False, None, ""
+        db.commit()
+        audit(db, "source_reset", request, user, source_id)
+    return RedirectResponse("/admin/sources", status_code=303)
 
 
 @router.post("/veille", dependencies=CSRF)

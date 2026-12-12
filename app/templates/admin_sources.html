@@ -3,6 +3,20 @@
 {% block content %}
 <header class="page-head"><div><h1>Sources et veille</h1><p>Dernière veille : {{ last.started_at.strftime('%d/%m/%Y %H:%M') if last else 'aucune' }}. Les sources se modifient dans <code>app/sources.yaml</code> (revue de code puis déploiement automatique).</p></div></header>
 {% if request.query_params.get('started') %}<div class="notice" role="status"><p>Veille lancée en arrière-plan.</p></div>{% endif %}
+
+<div class="kpis">
+  <div><span>Sources qui répondent</span><b>{{ summary.ok }}</b></div>
+  <div><span>Sans avis récent</span><b>{{ summary.vide }}</b></div>
+  <div><span>En erreur</span><b>{{ summary.erreur }}</b></div>
+  <div><span>Jamais interrogées</span><b>{{ summary.jamais }}</b></div>
+</div>
+
+<div class="notice {{ 'warn' if ai.analyzer == 'rules' or not ai.agent }}">
+  <p><strong>Intelligence artificielle.</strong>
+  Analyse des avis : {% if ai.analyzer == 'deerflow' %}agent DeerFlow (lecture des dossiers){% elif ai.analyzer == 'llm' %}modèle d’IA{% else %}règles par mots-clés — renseignez <code>OPP_LLM_API_KEY</code> ou <code>OPP_DEERFLOW_TOKEN</code> pour activer l’IA{% endif %}.
+  Agent de navigation : {% if ai.agent %}actif, il prend le relais des portails complexes et des sources qui échouent{% else %}inactif — renseignez <code>OPENAI_API_KEY</code> (ou une autre clé de modèle) pour l’activer{% endif %}.</p>
+</div>
+
 <form method="post" action="/admin/veille" class="panel" style="margin-bottom:24px">{{ csrf_field() }}
   <div class="field-row">
     <div class="field" style="grid-column:span 2"><label for="sources">Sources<span class="hint">Identifiants séparés par des virgules ; vide pour toutes.</span></label><input id="sources" name="sources" placeholder="bceao, worldbank-africa"></div>
@@ -10,8 +24,20 @@
   </div>
   <button class="btn">Lancer la veille</button>
 </form>
-<div class="table-wrap"><table><thead><tr><th>Source</th><th>Pays</th><th>Moteur</th><th>Vérifiée</th><th>Active</th><th class="num">Avis</th><th>Dernière erreur</th></tr></thead><tbody>
-{% for s in sources %}<tr><td><strong>{{ s.id }}</strong><br><span class="muted small">{{ s.name }}</span></td><td>{{ s.country }}</td><td class="small">{{ s.engine }}</td>
-<td>{% if s.verified %}<span class="tag">oui</span>{% else %}<span class="tag plain">à vérifier</span>{% endif %}</td><td>{{ 'oui' if s.enabled and s.url else 'non' }}</td><td class="num">{{ counts.get(s.id, 0) }}</td>
-<td class="small muted">{{ errors.get(s.id, '')[:120] }}</td></tr>{% endfor %}</tbody></table></div>
+<div class="table-wrap"><table><thead><tr><th>Source</th><th>Pays</th><th>Moteur</th><th>État</th><th class="num">Dernière collecte</th><th class="num">Avis en base</th><th>Dernier succès</th><th></th></tr></thead><tbody>
+{% for s in sources %}{% set h = states.get(s.id) %}<tr>
+<td><strong>{{ s.id }}</strong>{% if not s.verified %} <span class="tag plain">à vérifier</span>{% endif %}<br><span class="muted small">{{ s.name }}</span></td>
+<td>{{ s.country }}</td>
+<td class="small">{{ s.engine }}{% if h and h.escalated %}<br><span class="tag gold">confiée à l’agent IA</span>{% elif h and h.last_engine and h.last_engine != s.engine %}<br><span class="muted">dernier : {{ h.last_engine }}</span>{% endif %}</td>
+<td>{% if not (s.enabled and s.url) %}<span class="tag plain">désactivée</span>
+{% elif not h or h.status == 'jamais' %}<span class="tag plain">jamais interrogée</span>
+{% elif h.status == 'ok' %}<span class="tag">répond</span>
+{% elif h.status == 'vide' %}<span class="tag gold">vide ({{ h.consecutive_empty }})</span>
+{% else %}<span class="tag red">erreur ({{ h.consecutive_failures }})</span>{% endif %}
+{% if h and h.last_error %}<br><span class="small muted">{{ h.last_error[:140] }}</span>{% elif errors.get(s.id) %}<br><span class="small muted">{{ errors.get(s.id)[:140] }}</span>{% endif %}</td>
+<td class="num">{{ h.last_count if h else '—' }}</td>
+<td class="num">{{ counts.get(s.id, 0) }}</td>
+<td class="num small">{{ h.last_ok_at.strftime('%d/%m %H:%M') if h and h.last_ok_at else '—' }}</td>
+<td>{% if h and (h.escalated or h.consecutive_failures or h.consecutive_empty) %}<form method="post" action="/admin/sources/{{ s.id }}/reinitialiser">{{ csrf_field() }}<button class="btn quiet small">Réinitialiser</button></form>{% endif %}</td>
+</tr>{% endfor %}</tbody></table></div>
 {% endblock %}
