@@ -1,0 +1,33 @@
+{% extends "layout_app.html" %}
+{% from "_macros.html" import csrf_field with context %}
+{% block title %}{{ t('nav_plans') }} — {{ brand.name }}{% endblock %}
+{% block content %}
+<header class="page-head"><div><h1>{{ t('nav_plans') }}</h1><p>{{ t('plans_sub') }}</p></div></header>
+{% if rows %}
+<ol class="register">
+{% for m in rows %}{% set p = m.plan %}
+  <li>
+    <div class="when">{% if p.planned_launch %}<b>{{ p.planned_launch.strftime('%m/%Y') }}</b>{% set months = ((p.planned_launch.replace(tzinfo=None) - now.replace(tzinfo=None)).days // 30) %}{% if months > 0 %}<span>{{ t('plans_in_months', n=months) }}</span>{% else %}<span>{{ t('plans_soon') }}</span>{% endif %}{% else %}<span class="muted">{{ t('plans_no_date') }}</span>{% endif %}</div>
+    <div>
+      <h3>{{ p.title }}</h3>
+      <div class="meta">{{ country_name(p.country, lang) }}{% if p.buyer %} — {{ p.buyer }}{% endif %}{% if p.method %} — {{ p.method }}{% endif %}{% if p.amount %} — <span class="num">{{ money(p.amount, p.currency) }}</span>{% endif %}</div>
+      <div class="why">
+        {% if p.tender_id %}<a class="tag" href="/app/ao/{{ p.tender_id }}">{{ t('plans_published') }}</a>{% else %}<span class="tag gold">{{ t('plans_not_yet') }}</span>{% endif %}
+        {% for c in p.categories[:2] %}<span class="tag plain">{{ sector_label(c, lang) }}</span>{% endfor %}
+      </div>
+    </div>
+    <div class="side-col">
+      <span class="score">{{ m.score|round|int }}<span class="muted">/100</span></span>
+      <form method="post" action="/app/prevus/{{ m.id }}" class="actions">{{ csrf_field() }}
+        {% if m.status != 'watched' %}<button class="btn secondary small" name="status" value="watched">{{ t('plans_watch') }}</button>{% else %}<span class="tag">{{ t('plans_watched') }}</span>{% endif %}
+        <button class="btn quiet small" name="status" value="dismissed">{{ t('not_for_me') }}</button>
+      </form>
+    </div>
+  </li>
+{% endfor %}
+</ol>
+<p class="muted small" style="margin-top:16px">{{ t('plans_note') }}</p>
+{% else %}
+<div class="empty"><h2>{{ t('plans_empty_t') }}</h2><p>{{ t('plans_empty') }}</p><a class="btn" href="/app/profil">{{ t('adjust_profile') }}</a></div>
+{% endif %}
+{% endblock %}

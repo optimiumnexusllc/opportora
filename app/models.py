@@ -362,3 +362,40 @@ class WaMessage(Base):
     text: Mapped[str] = mapped_column(Text, default="")
     tender_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # appel d'offres en cours de discussion
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)
+
+
+class PlannedProcurement(Base):
+    """Ligne d'un plan de passation des marchés (PPM) : un marché que l'acheteur prévoit de lancer."""
+
+    __tablename__ = "planned_procurements"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    fingerprint: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    source: Mapped[str] = mapped_column(String(120), default="")  # fichier ou source d'origine
+    country: Mapped[str] = mapped_column(String(2), index=True)
+    buyer: Mapped[str] = mapped_column(String(300), default="")
+    title: Mapped[str] = mapped_column(Text)
+    method: Mapped[str] = mapped_column(String(60), default="")  # AOO, AON, DRP, consultation…
+    amount: Mapped[float | None] = mapped_column(Float, nullable=True)
+    currency: Mapped[str] = mapped_column(String(3), default="")
+    amount_usd: Mapped[float | None] = mapped_column(Float, nullable=True)
+    planned_launch: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    fiscal_year: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    categories: Mapped[list] = mapped_column(JSON, default=list)
+    tender_id: Mapped[int | None] = mapped_column(ForeignKey("tenders.id", ondelete="SET NULL"), nullable=True)  # avis publié
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    tender: Mapped[Tender | None] = relationship()
+
+
+class PlanMatch(Base):
+    """Marché prévu rapproché d'une entreprise (alerte anticipée)."""
+
+    __tablename__ = "plan_matches"
+    __table_args__ = (UniqueConstraint("company_id", "plan_id", name="uq_plan_matches_company_plan"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), index=True)
+    plan_id: Mapped[int] = mapped_column(ForeignKey("planned_procurements.id", ondelete="CASCADE"), index=True)
+    score: Mapped[float] = mapped_column(Float, default=0)
+    notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="new")  # new | watched | dismissed
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    plan: Mapped[PlannedProcurement] = relationship()

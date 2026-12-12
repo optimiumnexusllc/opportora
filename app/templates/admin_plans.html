@@ -1,0 +1,31 @@
+{% extends "layout_app.html" %}{% from "_macros.html" import csrf_field with context %}
+{% block title %}Plans de passation — Administration{% endblock %}
+{% block content %}
+<header class="page-head"><div><h1>Plans de passation</h1><p>Les marchés que les acheteurs prévoient de lancer : les entreprises concernées sont prévenues avant la publication de l’avis.</p></div></header>
+{% if result.get('ajoutes') %}<div class="notice" role="status"><p>{{ result.get('ajoutes') }} marché(s) prévu(s) ajouté(s), {{ result.get('ignores') }} ignoré(s) (doublons ou pays inconnu), {{ result.get('rapproches') }} rapprochement(s) avec des entreprises.</p></div>{% endif %}
+{% if result.get('erreur') %}<div class="notice error" role="alert"><p>Fichier illisible. Formats acceptés : CSV, Excel (.xlsx), PDF.</p></div>{% endif %}
+<div class="kpis">
+  <div><span>Marchés prévus</span><b>{{ totals.plans }}</b></div>
+  <div><span>Avis déjà publiés</span><b>{{ totals.published }}</b></div>
+  <div><span>Alertes anticipées</span><b>{{ totals.matches }}</b></div>
+</div>
+<form method="post" action="/admin/plans" enctype="multipart/form-data" class="panel" style="margin-bottom:24px">{{ csrf_field() }}
+  <h2 style="font-size:18px">Importer un plan</h2>
+  <p class="muted small">CSV, Excel ou PDF. Les colonnes sont reconnues par leur intitulé : objet, autorité contractante, mode de passation, montant, date de lancement. Un PDF difficile à lire est confié à l’IA si elle est configurée.</p>
+  <div class="upload">
+    <div class="field" style="margin:0"><label for="country">Pays</label><select id="country" name="country" required>{% for c in countries.values()|sort(attribute='fr') %}<option value="{{ c.code }}">{{ c.fr }}</option>{% endfor %}</select></div>
+    <div class="field" style="margin:0"><label for="buyer">Acheteur<span class="hint">Si le fichier ne le précise pas.</span></label><input id="buyer" name="buyer"></div>
+    <div class="field" style="margin:0"><label for="year">Année</label><input id="year" name="year" inputmode="numeric" placeholder="2027"></div>
+    <div class="field" style="margin:0"><label for="file">Fichier</label><input id="file" type="file" name="file" accept=".csv,.xlsx,.pdf" required></div>
+  </div>
+  <div class="actions" style="margin-top:16px"><button class="btn">Importer</button><span class="muted small">Import automatisé : <code>POST /api/admin/plans</code></span></div>
+</form>
+<div class="cols">
+  <section><h2 style="font-size:18px">Derniers marchés prévus</h2>
+  <div class="table-wrap"><table><thead><tr><th>Objet</th><th>Pays</th><th>Lancement</th><th class="num">Montant</th><th>Avis</th></tr></thead><tbody>
+  {% for p in latest %}<tr><td>{{ p.title|truncate(90) }}<br><span class="muted small">{{ p.buyer }}</span></td><td>{{ p.country }}</td><td class="num">{{ p.planned_launch.strftime('%m/%Y') if p.planned_launch else '—' }}</td><td class="num">{{ money(p.amount, p.currency) or '—' }}</td><td>{% if p.tender_id %}<a href="/app/ao/{{ p.tender_id }}">publié</a>{% else %}—{% endif %}</td></tr>
+  {% else %}<tr><td colspan="5" class="muted">Aucun plan importé.</td></tr>{% endfor %}</tbody></table></div></section>
+  <aside class="aside-card"><h2>Imports</h2>
+  {% for source, country, n, at in sources %}<p class="small" style="margin:0 0 6px"><strong>{{ source }}</strong> — {{ country }} — {{ n }} ligne(s)<br><span class="muted">{{ at.strftime('%d/%m/%Y') }}</span></p>{% else %}<p class="muted small">Aucun.</p>{% endfor %}</aside>
+</div>
+{% endblock %}

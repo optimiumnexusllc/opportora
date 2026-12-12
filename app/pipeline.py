@@ -169,7 +169,32 @@ def backfill_company(db: Session, company: Company, days: int = 60, limit: int =
             if added >= limit:
                 break
     db.commit()
+    from .plans import match_plans
+
+    match_plans(db, companies=[company])  # marchés prévus correspondant au profil
     return added
+
+
+def send_plan_alerts(db: Session) -> int:
+    """Alerte anticipée : marchés prévus dans les plans de passation, pas encore signalés."""
+    from .notify import send_plan_alert
+    from .plans import due_alerts
+
+    now = datetime.now(UTC)
+    sent = 0
+    for company_id, matches in due_alerts(db).items():
+        company = db.get(Company, company_id)
+        if company is None or company.suspended or not is_active(company):
+            continue
+        try:
+            send_plan_alert(company, sorted(matches, key=lambda m: (m.plan.planned_launch is None, m.plan.planned_launch)))
+            sent += 1
+        except Exception:  # noqa: BLE001
+            log.exception("alerte des marchés prévus pour %s", company.name)
+        for m in matches:
+            m.notified_at = now
+    db.commit()
+    return sent
 
 
 def send_reminders(db: Session, deadline_days: int = 3, trial_days: int = 3) -> dict:
@@ -239,11 +264,15 @@ async def run_daily(source_ids: list[str] | None = None, send: bool = True) -> d
         db.commit()
         raws, errors = await collect_all(sources, s.collector_mode, db=db)
         new = await store_and_analyze(db, raws)
-        stats = {"sources": len(sources), "collected": len(raws), "new": len(new)}
+        from .plans import link_tenders
+
+        stats_links = link_tenders(db, new)  # avis publiés de marchés prévus
+        stats = {"sources": len(sources), "collected": len(raws), "new": len(new), "plans_published": stats_links}
         stats |= match_and_deliver(db, new, send=send)
         if send:
             stats |= send_reminders(db)
             stats["sources_alerted"] = health.alert_admin(db)
+            stats["plan_alerts"] = send_plan_alerts(db)
         run.stats, run.errors, run.finished_at = stats, errors, datetime.now(UTC)
         db.commit()
         log.info("veille terminée %s (%d erreurs)", stats, len(errors))

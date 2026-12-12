@@ -257,3 +257,24 @@ def send_vault_reminder(company: Company, docs: list) -> bool:
     body = f"<p>{t('vault_mail_body')}</p><ul>{items}</ul><p><a href='{bv.base_url}/app/coffre'>{t('nav_vault')}</a></p>"
     text = t("vault_mail_body") + "\n" + "\n".join(f"- {kind_label(d.kind, lang)} : {d.expires_at:%d/%m/%Y}" for d in docs)
     return send_email(company.notify_email, subject, _layout(bv, lang, subject, body), bv, text)
+
+
+def send_plan_alert(company: Company, matches: list) -> bool:
+    """Alerte anticipée : marchés inscrits aux plans de passation, avant la publication de l'avis."""
+    from .countries import country_name as cn
+
+    bv = _brand(company)
+    lang = bv.lang_ok(company.language or "fr")
+    t = translator(lang)
+    subject = t("plans_mail_subject", app=bv.name, n=len(matches))
+    rows = "".join(
+        f"<tr><td style='padding:8px 0;border-bottom:1px solid #DCE1E8'><strong>{e(m.plan.title[:160])}</strong><br>"
+        f"<span style='color:#5B6478;font-size:13px'>{e(m.plan.buyer)} — {e(cn(m.plan.country, lang))}</span></td>"
+        f"<td style='padding:8px 0 8px 16px;border-bottom:1px solid #DCE1E8;white-space:nowrap'>"
+        f"{m.plan.planned_launch:%m/%Y}</td></tr>" if m.plan.planned_launch else
+        f"<tr><td style='padding:8px 0;border-bottom:1px solid #DCE1E8' colspan='2'><strong>{e(m.plan.title[:160])}</strong></td></tr>"
+        for m in matches[:15])
+    body = (f"<p>{t('plans_mail_intro', n=len(matches))}</p><table style='width:100%;border-collapse:collapse'>{rows}</table>"
+            f"<p><a href='{bv.base_url}/app/prevus'>{t('nav_plans')}</a></p>")
+    text = t("plans_mail_intro", n=len(matches)) + "\n" + "\n".join(f"- {m.plan.title[:120]}" for m in matches[:15])
+    return send_email(company.notify_email, subject, _layout(bv, lang, subject, body), bv, text)

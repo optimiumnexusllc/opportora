@@ -19,3 +19,10 @@ def _reset_rate_limits():
 
     limiter()._mem.clear()
     yield
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _schema():
+    from app.db import init_db
+
+    init_db()  # chaque fichier de tests peut aussi être lancé seul
