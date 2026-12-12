@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% block title %}Journal d’audit — Administration{% endblock %}
+{% block content %}<section><h2>Journal d’audit</h2>{% include "_admin_nav.html" %}
+<form method="get" class="row" style="max-width:360px"><select name="action"><option value="">Toutes les actions</option>
+{% for a in actions %}<option value="{{ a }}" {% if a == action %}selected{% endif %}>{{ a }}</option>{% endfor %}</select><button class="btn ghost" style="margin-top:6px">Filtrer</button></form>
+<table><tr><th>Date (UTC)</th><th>Action</th><th>Utilisateur</th><th>Cible</th><th>IP</th><th>Détail</th></tr>
+{% for l in logs %}<tr><td>{{ l.at.strftime('%d/%m/%Y %H:%M:%S') }}</td><td>{{ l.action }}</td><td>{{ l.user_id or '' }}</td><td>{{ l.target }}</td><td>{{ l.ip }}</td><td class="meta">{{ l.detail }}</td></tr>{% endfor %}</table>
+</section>{% endblock %}

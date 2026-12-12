@@ -8,10 +8,10 @@
 </head>
 <body>
 <header class="top"><div class="wrap">
-  <a class="brand" href="/">Sika<span>Tenders</span></a>
+  <a class="brand" href="/">{{ brand[0] }}<span>{{ brand[1] }}</span></a>
   <nav>
     {% if user %}
-      <a href="/app">{{ t('nav_tenders') }}</a><a href="/app/profil">{{ t('nav_profile') }}</a><a href="/app/partenaires">{{ t('nav_partners') }}</a><a href="/app/abonnement">{{ t('nav_billing') }}</a><a href="/deconnexion">{{ t('nav_logout') }}</a>
+      <a href="/app">{{ t('nav_tenders') }}</a><a href="/app/profil">{{ t('nav_profile') }}</a><a href="/app/partenaires">{{ t('nav_partners') }}</a><a href="/app/abonnement">{{ t('nav_billing') }}</a><a href="/app/securite">{{ t('nav_security') }}</a>{% if user.is_admin %}<a href="/admin">Admin</a>{% endif %}<a href="/deconnexion">{{ t('nav_logout') }}</a>
     {% else %}
       <a href="/#tarifs">{{ t('nav_pricing') }}</a><a href="/connexion">{{ t('nav_login') }}</a>
       <a href="?lang={{ 'en' if lang == 'fr' else 'fr' }}">{{ 'EN' if lang == 'fr' else 'FR' }}</a>

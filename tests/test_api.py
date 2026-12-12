@@ -17,12 +17,18 @@ def test_full_flow():
     with TestClient(app) as client:
         r = client.post("/api/auth/signup", json={
             "company_name": "Kouassi Informatique SARL", "country": "CI", "email": "dg@kouassi.ci",
-            "password": "motdepasse1", "sectors": ["informatique"], "keywords": ["serveur"],
+            "password": "Kente-Baoule-2027", "sectors": ["informatique"], "keywords": ["serveur"],
         })
         assert r.status_code == 200, r.text
         h = {"Authorization": f"Bearer {r.json()['token']}"}
         me = client.get("/api/me", headers=h).json()
-        assert me["subscription"]["status"] == "trial" and me["user"]["is_admin"]
+        assert me["subscription"]["status"] == "trial"
+        from sqlalchemy import select
+
+        from app.models import User
+        with SessionLocal() as db:  # l'opérateur de la plateforme
+            db.scalar(select(User).where(User.email == "dg@kouassi.ci")).is_admin = True
+            db.commit()
 
         # Formule Pro en essai : 5 pays max
         assert client.put("/api/profile", headers=h, json={"target_countries": ["CI", "SN", "BF", "ML", "CM", "NG"]}).status_code == 402
@@ -66,7 +72,7 @@ def test_full_flow():
 
 def test_other_tenant_cannot_read():
     with TestClient(app) as client:
-        r = client.post("/api/auth/signup", json={"company_name": "Autre", "country": "SN", "email": "a@b.sn", "password": "motdepasse2"})
+        r = client.post("/api/auth/signup", json={"company_name": "Autre", "country": "SN", "email": "a@b.sn", "password": "Atieke-Garba-2027"})
         h = {"Authorization": f"Bearer {r.json()['token']}"}
         assert client.get("/api/matches", headers=h).json() == []
         assert client.get("/api/tenders/1", headers=h).status_code == 404
@@ -76,7 +82,7 @@ def test_other_tenant_cannot_read():
 def test_anglophone_company_gets_english():
     with TestClient(app) as client:
         r = client.post("/api/auth/signup", json={"company_name": "Lagos Solar Ltd", "country": "NG", "email": "ceo@lagossolar.ng",
-                                                  "password": "password123", "sectors": ["energie"],
+                                                  "password": "Jollof-Lagos-2027", "sectors": ["energie"],
                                                   "target_countries": ["NG", "GH"], "language": "en"})
         h = {"Authorization": f"Bearer {r.json()['token']}"}
         me = client.get("/api/me", headers=h).json()["company"]

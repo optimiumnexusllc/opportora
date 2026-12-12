@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% block title %}Appels d’offres — Administration{% endblock %}
+{% block content %}<section><h2>Appels d’offres</h2>{% include "_admin_nav.html" %}
+<form method="get" class="grid g3" style="max-width:720px"><input name="q" value="{{ q }}" placeholder="Mot de l’objet"><input name="country" value="{{ country }}" placeholder="Code pays"><button class="btn ghost">Filtrer</button></form>
+<table><tr><th>#</th><th>Objet</th><th>Pays</th><th>Source</th><th>Limite</th><th>Ouverture</th><th>Analyse</th></tr>
+{% for t_ in tenders %}<tr><td>{{ t_.id }}</td><td><a href="/app/ao/{{ t_.id }}">{{ t_.title[:110] }}</a></td><td>{{ t_.country }}</td><td>{{ t_.source_id }}</td>
+<td>{{ t_.deadline.strftime('%d/%m/%Y') if t_.deadline else '—' }}</td><td>{{ {True:'internationale', False:'nationale'}.get(t_.international, 'à vérifier') }}</td><td>{{ t_.analysis_engine }}</td></tr>{% endfor %}</table>
+</section>{% endblock %}

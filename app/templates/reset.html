@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="narrow card"><h2>{{ t('reset_title') }}</h2>
+{% if error %}<div class="alert err">{{ error }}</div>{% endif %}
+{% if token %}<form method="post" action="/reinitialiser">
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  <input type="hidden" name="token" value="{{ token }}">
+  <div class="row"><label>{{ t('new_password') }}</label><input type="password" name="password" minlength="10" maxlength="256" autocomplete="new-password" required></div>
+  <button class="btn">{{ t('save') }}</button>
+</form>{% else %}<p><a href="/mot-de-passe-oublie">{{ t('forgot_link') }}</a></p>{% endif %}</div>
+{% endblock %}

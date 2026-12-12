@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% block title %}Entreprises — Administration{% endblock %}
+{% block content %}<section><h2>Entreprises</h2>{% include "_admin_nav.html" %}
+<form method="get" class="row" style="max-width:480px"><input name="q" value="{{ q }}" placeholder="Nom, e-mail ou code pays (CI, FR…)"></form>
+<table><tr><th>#</th><th>Entreprise</th><th>Pays</th><th>Formule</th><th>Jusqu’au</th><th>État</th></tr>
+{% for c in companies %}<tr><td>{{ c.id }}</td><td><a href="/admin/entreprises/{{ c.id }}">{{ c.name }}</a><div class="meta">{{ c.notify_email }}</div></td>
+<td>{{ country_name(c.country, lang) }}</td><td>{{ c.subscription.plan if c.subscription else '—' }} ({{ c.subscription.status if c.subscription else '' }})</td>
+<td>{{ c.subscription.current_period_end.strftime('%d/%m/%Y') if c.subscription else '' }}</td>
+<td>{% if c.suspended %}<span class="pill gold">suspendue</span>{% else %}<span class="pill">active</span>{% endif %}</td></tr>{% endfor %}</table>
+</section>{% endblock %}

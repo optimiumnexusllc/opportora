@@ -9,3 +9,13 @@ if DB.exists():
     DB.unlink()
 os.environ["SIKA_DATABASE_URL"] = f"sqlite:///{DB}"
 os.environ["SIKA_ANALYZER_MODE"] = "rules"
+
+import pytest  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _reset_rate_limits():
+    from app.security import limiter
+
+    limiter()._mem.clear()
+    yield

@@ -1,5 +1,11 @@
 {
 	email {$ACME_EMAIL}
+	servers {
+		timeouts {
+			read_header 10s
+			idle 2m
+		}
+	}
 }
 
 www.{$SIKA_DOMAIN} {
@@ -8,16 +14,46 @@ www.{$SIKA_DOMAIN} {
 
 {$SIKA_DOMAIN} {
 	encode zstd gzip
+
+	# Limite de taille des requêtes (aucun envoi de fichier sur la plateforme)
+	request_body {
+		max_size 2MB
+	}
+
 	header {
-		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
 		X-Content-Type-Options nosniff
 		X-Frame-Options DENY
 		Referrer-Policy strict-origin-when-cross-origin
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
 		-Server
+		-Via
 	}
+
+	# Console d'administration : restreinte aux adresses autorisées (ADMIN_ALLOW_IPS dans .env)
+	@admin_blocked {
+		path /admin /admin/*
+		not remote_ip {$ADMIN_ALLOW_IPS}
+	}
+	respond @admin_blocked 404
+
+	# Pas de documentation d'API exposée publiquement
+	@docs path /docs /docs/* /redoc /openapi.json
+	respond @docs 404
+
 	@static path /static/*
-	header @static Cache-Control "public, max-age=604800"
+	header @static Cache-Control "public, max-age=604800, immutable"
+
 	reverse_proxy web:8000 {
 		health_uri /health
+		header_up X-Forwarded-For {remote_host}
+	}
+
+	log {
+		output file /data/access.log {
+			roll_size 50MiB
+			roll_keep 10
+		}
+		format json
 	}
 }

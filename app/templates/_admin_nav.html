@@ -1,0 +1,5 @@
+<nav class="adminnav">
+{% for key, label in [('overview','Vue d’ensemble'),('companies','Entreprises'),('tenders','Appels d’offres'),('sources','Sources & veille'),('payments','Paiements'),('partners','Partenariats'),('audit','Journal d’audit')] %}
+<a href="/admin{{ {'overview':'','companies':'/entreprises','tenders':'/appels-offres','sources':'/sources','payments':'/paiements','partners':'/partenariats','audit':'/audit'}[key] }}" class="{{ 'active' if section in (key, key[:-1]) or (key=='companies' and section=='company') else '' }}">{{ label }}</a>
+{% endfor %}
+</nav>

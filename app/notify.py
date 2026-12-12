@@ -85,10 +85,22 @@ def deliver(company: Company, matches: list[Match]) -> dict:
     s = get_settings()
     out = {}
     subject = translator(company.language or "fr")("email_subject", app=s.app_name, n=len(matches))
+    from sqlalchemy import select
+
+    from .db import SessionLocal
+    from .models import DeviceToken, User
+
+    with SessionLocal() as db:
+        push_tokens = list(db.scalars(select(DeviceToken.token).join(User, User.id == DeviceToken.user_id)
+                                      .where(User.company_id == company.id)))
+    first = matches[0].tender
+    push_title = subject
+    push_body = first.title if len(matches) == 1 else f"{first.title} (+{len(matches) - 1})"
     for channel, fn in (
         ("email", lambda: send_email(company.notify_email, subject, render_email(company, matches))),
         ("whatsapp", lambda: send_whatsapp(company.notify_whatsapp, render_text(company, matches))),
         ("telegram", lambda: send_telegram(company.notify_telegram_chat, render_text(company, matches))),
+        ("push", lambda: send_push(push_tokens, push_title, push_body, {"tender_id": first.id})),
     ):
         try:
             out[channel] = fn()
@@ -120,3 +132,28 @@ def send_partner_request(sender, user, target, tender, message: str) -> bool:
         f"<p style='color:#5d6b63;font-size:13px'>{t('partner_mail_footer')} {s.base_url}/app/partenaires</p>",
     ]
     return send_email(target.notify_email, subject, "".join(parts))
+
+
+def send_password_reset(user, token: str) -> bool:
+    s = get_settings()
+    lang = user.company.language if user.company else "fr"
+    t = translator(lang)
+    link = f"{s.base_url}/reinitialiser?token={token}"
+    html = (f"<p>{t('reset_mail_body')}</p><p><a href='{link}'>{link}</a></p>"
+            f"<p style='color:#5d6b63;font-size:13px'>{t('reset_mail_ignore')}</p>")
+    return send_email(user.email, t("reset_mail_subject", app=s.app_name), html)
+
+
+def send_push(tokens: list[str], title: str, body: str, data: dict | None = None) -> int:
+    """Notifications push via le service Expo (Android et iOS). Renvoie le nombre de messages acceptés."""
+    if not tokens:
+        return 0
+    messages = [{"to": tk, "title": title[:120], "body": body[:180], "data": data or {}, "sound": "default"}
+                for tk in tokens]
+    sent = 0
+    for i in range(0, len(messages), 100):  # l'API Expo accepte 100 messages par requête
+        r = httpx.post("https://exp.host/--/api/v2/push/send", json=messages[i:i + 100], timeout=30,
+                       headers={"Accept": "application/json", "Content-Type": "application/json"})
+        r.raise_for_status()
+        sent += sum(1 for d in r.json().get("data", []) if d.get("status") == "ok")
+    return sent

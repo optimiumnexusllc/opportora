@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% block title %}Partenariats — Administration{% endblock %}
+{% block content %}<section><h2>Partenariats</h2>{% include "_admin_nav.html" %}
+<table><tr><th>Date</th><th>De</th><th>À</th><th>Appel d’offres</th><th>Statut</th></tr>
+{% for r in reqs %}<tr><td>{{ r.created_at.strftime('%d/%m/%Y') }}</td><td>{{ r.from_company.name }} ({{ r.from_company.country }})</td>
+<td>{{ r.to_company.name }} ({{ r.to_company.country }})</td><td>{% if r.tender_id %}<a href="/app/ao/{{ r.tender_id }}">#{{ r.tender_id }}</a>{% endif %}</td><td>{{ r.status }}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">Aucune demande.</td></tr>{% endfor %}</table>
+</section>{% endblock %}

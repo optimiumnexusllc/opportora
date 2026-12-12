@@ -26,6 +26,7 @@
         <div>{% for sct in p.sectors %}<span class="pill">{{ sector_label(sct, lang) }}</span>{% endfor %}</div>
         {% if p.partnership_offer %}<p class="muted">{{ p.partnership_offer }}</p>{% endif %}
         <form method="post" action="/app/ao/{{ tender.id }}/partenaire">
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
           <input type="hidden" name="to_company_id" value="{{ p.id }}">
           <textarea name="message" rows="2" placeholder="{{ t('partner_msg_ph') }}"></textarea>
           <button class="btn ghost" style="margin-top:6px">{{ t('partner_contact') }}</button>
@@ -34,6 +35,7 @@
   {% else %}<p class="muted">{{ t('partners_none') }}</p>{% endfor %}{% endif %}
 </div>
 {% if match %}<form method="post" action="/app/ao/{{ tender.id }}/statut" style="margin-top:18px">
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
   <button class="btn" name="status" value="saved">{{ t('follow') }}</button>
   <button class="btn gold" name="status" value="applied">{{ t('i_applied') }}</button>
   <button class="btn ghost" name="status" value="dismissed">{{ t('not_for_me') }}</button></form>{% endif %}

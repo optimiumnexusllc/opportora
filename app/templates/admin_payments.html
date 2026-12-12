@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% block title %}Paiements — Administration{% endblock %}
+{% block content %}<section><h2>Paiements</h2>{% include "_admin_nav.html" %}
+<table><tr><th>Date</th><th>Entreprise</th><th>Formule</th><th>Montant</th><th>Prestataire</th><th>Transaction</th><th>Statut</th></tr>
+{% for p, name in rows %}<tr><td>{{ p.created_at.strftime('%d/%m/%Y %H:%M') }}</td><td><a href="/admin/entreprises/{{ p.company_id }}">{{ name }}</a></td><td>{{ p.plan }}</td>
+<td>{{ money(p.amount, p.currency) }}</td><td>{{ p.provider }}</td><td class="meta">{{ p.transaction_id }}</td><td>{{ p.status }}</td></tr>
+{% else %}<tr><td colspan="7" class="muted">Aucun paiement.</td></tr>{% endfor %}</table>
+</section>{% endblock %}

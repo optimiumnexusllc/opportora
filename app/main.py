@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 
@@ -13,8 +14,8 @@ from pydantic import BaseModel, EmailStr
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
-from . import billing
-from .auth import admin_user, create_token, current_user, hash_password, verify_password
+from . import auth, billing
+from .auth import admin_user, create_token, current_user, session_cookie_name
 from .config import BASE_DIR, get_settings
 from .countries import COUNTRIES, REGIONS, country_name, currency_of, is_african, is_known, world
 from .db import get_db, init_db
@@ -24,6 +25,24 @@ from .engines.openness import foreign_extras
 from .i18n import LANGS, SECTORS, sector_label, translator
 from .models import Company, Match, PartnerRequest, Payment, Run, Tender, User
 from .notify import send_partner_request
+from .security import (
+    SecurityHeadersMiddleware,
+    audit,
+    csrf_protect,
+    csrf_token,
+    decrypt,
+    encrypt,
+    hash_password,
+    limiter,
+    needs_rehash,
+    new_totp_secret,
+    password_problem,
+    qr_svg,
+    rate_limit,
+    totp_uri,
+    verify_password,
+    verify_totp,
+)
 
 log = logging.getLogger("sikatenders")
 settings = get_settings()
@@ -47,12 +66,34 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title=f"{settings.app_name} API", version="2.0.0", lifespan=lifespan)
+app = FastAPI(title=f"{settings.app_name} API", version="3.0.0", lifespan=lifespan,
+              docs_url=None if settings.environment == "production" else "/docs",
+              redoc_url=None, openapi_url=None if settings.environment == "production" else "/openapi.json")
+app.add_middleware(SecurityHeadersMiddleware)
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
+CSRF = [Depends(csrf_protect)]
+
+
+@app.exception_handler(HTTPException)
+async def _http_errors(request: Request, exc: HTTPException):
+    """Redirections (303) levées par les dépendances web ; JSON pour le reste."""
+    from fastapi.exception_handlers import http_exception_handler
+
+    if exc.status_code == 303 and exc.headers and "Location" in exc.headers:
+        return RedirectResponse(exc.headers["Location"], status_code=303)
+    return await http_exception_handler(request, exc)
 templates = Jinja2Templates(directory=BASE_DIR / "templates")
 templates.env.globals.update(settings=settings, COUNTRIES=COUNTRIES, REGIONS=REGIONS, PLANS=billing.PLANS,
                              SECTOR_CODES=list(SECTORS), sector_label=sector_label, price_for=billing.price_for,
                              country_name=country_name, WORLD=world)
+def brand_parts(name: str | None = None) -> tuple[str, str]:
+    """« SikaTenders » → (« Sika », « Tenders ») pour le logo bicolore ; nom de marque modifiable par SIKA_APP_NAME."""
+    name = name or settings.app_name
+    m = re.match(r"^(.+?)([A-Z][^A-Z]*)$", name)
+    return (m.group(1), m.group(2)) if m and m.group(1) else (name, "")
+
+
+templates.env.globals["brand"] = brand_parts()
 FRENCH_SPEAKING = {"FR", "BE", "CH", "LU", "MC", "CA", "HT", "LB"}
 
 
@@ -67,7 +108,8 @@ def detect_lang(request: Request, user: User | None = None) -> str:
 
 def page(request: Request, name: str, user: User | None = None, **ctx) -> HTMLResponse:
     lang = detect_lang(request, user)
-    response = templates.TemplateResponse(request, name, {"user": user, "lang": lang, "t": translator(lang), **ctx})
+    response = templates.TemplateResponse(request, name, {"user": user, "lang": lang, "t": translator(lang),
+                                                          "csrf": csrf_token(request), **ctx})
     if request.query_params.get("lang") in LANGS:
         response.set_cookie("lang", request.query_params["lang"], max_age=365 * 86400)
     return response
@@ -106,8 +148,9 @@ class SignupIn(BaseModel):
 def _signup(db: Session, data: SignupIn) -> User:
     if not is_known(data.country):
         raise HTTPException(400, "Pays inconnu / unknown country")
-    if len(data.password) < 8:
-        raise HTTPException(400, "Mot de passe : 8 caractères minimum / password: 8 characters minimum")
+    problem = password_problem(data.password, str(data.email))
+    if problem:
+        raise HTTPException(400, problem)
     if db.scalar(select(User).where(User.email == data.email.lower())):
         raise HTTPException(409, "Un compte existe déjà avec cet e-mail / account already exists")
     african = is_african(data.country)
@@ -123,29 +166,137 @@ def _signup(db: Session, data: SignupIn) -> User:
     db.add(billing.start_trial(company))
     first_user = db.scalar(select(func.count(User.id))) == 0
     user = User(email=data.email.lower(), password_hash=hash_password(data.password), full_name=data.full_name,
-                company=company, is_admin=first_user or data.email.lower() == settings.admin_email.lower())
+                company=company, is_admin=first_user or data.email.lower() == settings.admin_email.lower(),
+                password_changed_at=datetime.now(UTC))
     db.add(user)
     db.commit()
     return user
 
 
 @app.post("/api/auth/signup")
-def api_signup(data: SignupIn, db: Session = Depends(get_db)):
+def api_signup(data: SignupIn, request: Request, db: Session = Depends(get_db)):
+    rate_limit(request, "signup", 10, 3600)
     user = _signup(db, data)
+    audit(db, "signup", request, user, user.email)
     return {"token": create_token(user), "company_id": user.company_id}
 
 
 class LoginIn(BaseModel):
     email: EmailStr
     password: str
+    totp_code: str = ""
+    device: str = ""
+
+
+class LoginError(HTTPException):
+    pass
+
+
+_DUMMY_HASH = hash_password("compte-inexistant-" + "x" * 16)
+
+
+def authenticate(db: Session, request: Request, email: str, password: str) -> User:
+    """Vérifie le mot de passe avec limitation par IP et verrouillage temporaire par compte."""
+    s = settings
+    email = email.lower().strip()
+    rate_limit(request, "login-ip", 30, 600)
+    lock_key = f"login-fail:{email}"
+    if limiter().count(lock_key, s.login_lock_minutes * 60) >= s.login_max_failures:
+        audit(db, "login_locked", request, target=email)
+        raise LoginError(429, "Compte temporairement verrouillé après plusieurs échecs / account temporarily locked")
+    user = db.scalar(select(User).where(User.email == email))
+    # même coût de calcul que le compte existe ou non (pas d'énumération des comptes par le temps de réponse)
+    valid = verify_password(password, user.password_hash if user else _DUMMY_HASH)
+    if not user or not valid:
+        limiter().hit(lock_key, 10_000, s.login_lock_minutes * 60)
+        audit(db, "login_failed", request, user, email)
+        raise LoginError(401, "Identifiants incorrects / wrong e-mail or password")
+    if user.company and user.company.suspended:
+        audit(db, "login_suspended", request, user, email)
+        raise LoginError(403, "Compte suspendu / account suspended")
+    limiter().reset(lock_key)
+    if needs_rehash(user.password_hash):
+        user.password_hash = hash_password(password)
+    user.last_login_at = datetime.now(UTC)
+    db.commit()
+    return user
+
+
+def check_second_factor(db: Session, request: Request, user: User, code: str) -> None:
+    if not user.totp_enabled:
+        return
+    rate_limit(request, f"totp:{user.id}", 10, 600)
+    if not verify_totp(decrypt(user.totp_secret_enc), code):
+        audit(db, "totp_failed", request, user)
+        raise LoginError(401, "Code de double authentification requis ou invalide / 2FA code required or invalid")
 
 
 @app.post("/api/auth/login")
-def api_login(data: LoginIn, db: Session = Depends(get_db)):
-    user = db.scalar(select(User).where(User.email == data.email.lower()))
-    if not user or not verify_password(data.password, user.password_hash):
-        raise HTTPException(401, "Identifiants incorrects")
+def api_login(data: LoginIn, request: Request, db: Session = Depends(get_db)):
+    user = authenticate(db, request, data.email, data.password)
+    check_second_factor(db, request, user, data.totp_code)
+    audit(db, "login", request, user, channel="api")
     return {"token": create_token(user)}
+
+
+@app.post("/api/auth/token")
+def api_token(data: LoginIn, request: Request, db: Session = Depends(get_db)):
+    """Connexion de l'application mobile : jeton d'accès court + jeton de rafraîchissement."""
+    user = authenticate(db, request, data.email, data.password)
+    check_second_factor(db, request, user, data.totp_code)
+    audit(db, "login", request, user, channel="mobile", device=data.device)
+    return {"access_token": auth.create_access_token(user), "token_type": "bearer",
+            "expires_in": settings.access_minutes * 60,
+            "refresh_token": auth.issue_refresh_token(db, user, device=data.device)}
+
+
+class RefreshIn(BaseModel):
+    refresh_token: str
+
+
+@app.post("/api/auth/refresh")
+def api_refresh(data: RefreshIn, request: Request, db: Session = Depends(get_db)):
+    rate_limit(request, "refresh", 60, 600)
+    user, new_refresh = auth.rotate_refresh_token(db, data.refresh_token)
+    return {"access_token": auth.create_access_token(user), "token_type": "bearer",
+            "expires_in": settings.access_minutes * 60, "refresh_token": new_refresh}
+
+
+@app.post("/api/auth/logout")
+def api_logout(data: RefreshIn, db: Session = Depends(get_db)):
+    auth.revoke_refresh_token(db, data.refresh_token)
+    return {"ok": True}
+
+
+class DeviceIn(BaseModel):
+    token: str
+    platform: str = ""
+
+
+@app.post("/api/devices")
+def api_device_register(data: DeviceIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    from .models import DeviceToken
+
+    if not data.token.startswith(("ExponentPushToken[", "ExpoPushToken[")) or len(data.token) > 200:
+        raise HTTPException(400, "Jeton push invalide / invalid push token")
+    dev = db.scalar(select(DeviceToken).where(DeviceToken.token == data.token))
+    if dev:
+        dev.user_id, dev.platform = user.id, data.platform[:20]
+    else:
+        db.add(DeviceToken(user_id=user.id, token=data.token, platform=data.platform[:20]))
+    db.commit()
+    return {"ok": True}
+
+
+@app.delete("/api/devices")
+def api_device_delete(token: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    from .models import DeviceToken
+
+    dev = db.scalar(select(DeviceToken).where(DeviceToken.token == token, DeviceToken.user_id == user.id))
+    if dev:
+        db.delete(dev)
+        db.commit()
+    return {"ok": True}
 
 
 # ------------------------------------------------------------ Profil PME ---
@@ -367,6 +518,8 @@ def _settle(db: Session, payment: Payment | None, ok: bool, failed: bool = False
     if ok and payment.status != "paid":
         payment.status = "paid"
         billing.activate(db.get(Company, payment.company_id).subscription, payment.plan)
+        audit(db, "payment_paid", target=payment.transaction_id, amount=payment.amount, currency=payment.currency,
+              provider=payment.provider, company_id=payment.company_id)
     elif failed and payment.status == "pending":
         payment.status = "failed"
     db.commit()
@@ -449,15 +602,16 @@ def health(db: Session = Depends(get_db)):
 
 def _web_user(request: Request, db: Session) -> User | None:
     try:
-        return current_user(db=db, authorization=None, sika_session=request.cookies.get("sika_session"))
+        return current_user(request, db, None)
     except HTTPException:
         return None
 
 
 def _login_response(user: User) -> RedirectResponse:
     r = RedirectResponse("/app", status_code=303)
-    r.set_cookie("sika_session", create_token(user), httponly=True, samesite="lax", max_age=7 * 86400,
-                 secure=settings.base_url.startswith("https"))
+    r.set_cookie(session_cookie_name(), auth.create_session_token(user), httponly=True, samesite="lax",
+                 max_age=settings.session_hours * 3600, secure=settings.base_url.startswith("https"), path="/")
+    r.delete_cookie("sika_2fa")
     return r
 
 
@@ -472,11 +626,12 @@ def web_signup_form(request: Request):
     return page(request, "signup.html", error=None)
 
 
-@app.post("/inscription")
-@app.post("/signup")
+@app.post("/inscription", dependencies=CSRF)
+@app.post("/signup", dependencies=CSRF)
 def web_signup(request: Request, company_name: str = Form(...), country: str = Form(...), email: str = Form(...),
                password: str = Form(...), full_name: str = Form(""), language: str = Form(""),
                sectors: list[str] = Form([]), keywords: str = Form(""), db: Session = Depends(get_db)):
+    rate_limit(request, "signup", 10, 3600)
     try:
         user = _signup(db, SignupIn(company_name=company_name, country=country, email=email, password=password,
                                     full_name=full_name, language=language or detect_lang(request),
@@ -485,6 +640,7 @@ def web_signup(request: Request, company_name: str = Form(...), country: str = F
         return page(request, "signup.html", error=exc.detail)
     except ValueError:
         return page(request, "signup.html", error="E-mail invalide / invalid e-mail")
+    audit(db, "signup", request, user, user.email)
     return _login_response(user)
 
 
@@ -494,19 +650,81 @@ def web_login_form(request: Request):
     return page(request, "login.html", error=None)
 
 
-@app.post("/connexion")
-@app.post("/login")
+@app.post("/connexion", dependencies=CSRF)
+@app.post("/login", dependencies=CSRF)
 def web_login(request: Request, email: str = Form(...), password: str = Form(...), db: Session = Depends(get_db)):
-    user = db.scalar(select(User).where(User.email == email.lower().strip()))
-    if not user or not verify_password(password, user.password_hash):
-        return page(request, "login.html", error=translator(detect_lang(request))("bad_login"))
+    try:
+        user = authenticate(db, request, email, password)
+    except LoginError as exc:
+        return page(request, "login.html", error=exc.detail)
+    if user.totp_enabled:
+        r = RedirectResponse("/connexion/2fa", status_code=303)
+        r.set_cookie("sika_2fa", auth.create_pending_2fa_token(user), httponly=True, samesite="strict", max_age=300,
+                     secure=settings.base_url.startswith("https"))
+        return r
+    audit(db, "login", request, user, channel="web")
     return _login_response(user)
+
+
+@app.get("/connexion/2fa", response_class=HTMLResponse)
+def web_2fa_form(request: Request):
+    return page(request, "login_2fa.html", error=None)
+
+
+@app.post("/connexion/2fa", dependencies=CSRF)
+def web_2fa(request: Request, code: str = Form(...), db: Session = Depends(get_db)):
+    try:
+        user = auth.user_from_token(db, request.cookies.get("sika_2fa", ""), "2fa")
+        check_second_factor(db, request, user, code)
+    except HTTPException as exc:
+        return page(request, "login_2fa.html", error=exc.detail)
+    audit(db, "login", request, user, channel="web", second_factor=True)
+    return _login_response(user)
+
+
+@app.get("/mot-de-passe-oublie", response_class=HTMLResponse)
+def web_forgot_form(request: Request):
+    return page(request, "forgot.html", sent=False)
+
+
+@app.post("/mot-de-passe-oublie", dependencies=CSRF)
+def web_forgot(request: Request, email: str = Form(...), db: Session = Depends(get_db)):
+    rate_limit(request, "forgot", 5, 3600)
+    user = db.scalar(select(User).where(User.email == email.lower().strip()))
+    if user and not (user.company and user.company.suspended):
+        from .notify import send_password_reset
+
+        send_password_reset(user, auth.create_reset_token(user))
+        audit(db, "password_reset_requested", request, user)
+    return page(request, "forgot.html", sent=True)  # même réponse que le compte existe ou non
+
+
+@app.get("/reinitialiser", response_class=HTMLResponse)
+def web_reset_form(request: Request, token: str = ""):
+    return page(request, "reset.html", token=token, error=None)
+
+
+@app.post("/reinitialiser", dependencies=CSRF)
+def web_reset(request: Request, token: str = Form(...), password: str = Form(...), db: Session = Depends(get_db)):
+    rate_limit(request, "reset", 10, 3600)
+    try:
+        user = auth.user_from_token(db, token, "reset")
+    except HTTPException as exc:
+        return page(request, "reset.html", token="", error=exc.detail)
+    problem = password_problem(password, user.email)
+    if problem:
+        return page(request, "reset.html", token=token, error=problem)
+    user.password_hash, user.password_changed_at = hash_password(password), datetime.now(UTC)
+    auth.revoke_all_sessions(db, user)
+    audit(db, "password_reset", request, user)
+    return RedirectResponse("/connexion?reset=1", status_code=303)
 
 
 @app.get("/deconnexion")
 def web_logout():
     r = RedirectResponse("/", status_code=303)
-    r.delete_cookie("sika_session")
+    r.delete_cookie(session_cookie_name(), path="/", secure=settings.base_url.startswith("https"), httponly=True,
+                    samesite="lax")
     return r
 
 
@@ -535,7 +753,7 @@ def web_tender(tender_id: int, request: Request, db: Session = Depends(get_db)):
                 plan=_plan(user.company))
 
 
-@app.post("/app/ao/{tender_id}/partenaire")
+@app.post("/app/ao/{tender_id}/partenaire", dependencies=CSRF)
 def web_partner_request(tender_id: int, request: Request, to_company_id: int = Form(...), message: str = Form(""),
                         db: Session = Depends(get_db)):
     user = _web_user(request, db)
@@ -560,7 +778,7 @@ def web_partners(request: Request, db: Session = Depends(get_db)):
     return page(request, "partners.html", user, company=user.company, received=received, sent=sent)
 
 
-@app.post("/app/ao/{tender_id}/statut")
+@app.post("/app/ao/{tender_id}/statut", dependencies=CSRF)
 def web_tender_status(tender_id: int, request: Request, status: str = Form(...), db: Session = Depends(get_db)):
     user = _web_user(request, db)
     m = user and db.scalar(select(Match).where(Match.company_id == user.company_id, Match.tender_id == tender_id))
@@ -579,7 +797,7 @@ def web_profile_form(request: Request, db: Session = Depends(get_db), saved: boo
     return page(request, "profile.html", user, company=user.company, saved=saved, error=error, open_regions=regions)
 
 
-@app.post("/app/profil")
+@app.post("/app/profil", dependencies=CSRF)
 def web_profile(request: Request, sectors: list[str] = Form([]), target_countries: list[str] = Form([]),
                 keywords: str = Form(""), excluded_keywords: str = Form(""), min_amount: str = Form(""),
                 max_amount: str = Form(""), language: str = Form("fr"), scope: str = Form("africa"),
@@ -620,10 +838,82 @@ def web_billing(request: Request, db: Session = Depends(get_db)):
                 payments=payments, active=billing.is_active(user.company))
 
 
-@app.post("/app/abonnement")
+@app.post("/app/abonnement", dependencies=CSRF)
 async def web_checkout(request: Request, plan: str = Form(...), db: Session = Depends(get_db)):
     user = _web_user(request, db)
     if not user or plan not in billing.PLANS:
         return RedirectResponse("/connexion", status_code=303)
     _, url = await _checkout(user, plan, db)
     return RedirectResponse(url, status_code=303)
+
+
+# ------------------------------------------------------------ Sécurité du compte ---
+
+@app.get("/app/securite", response_class=HTMLResponse)
+def web_security(request: Request, db: Session = Depends(get_db), msg: str = "", error: str = ""):
+    user = _web_user(request, db)
+    if not user:
+        return RedirectResponse("/connexion", status_code=303)
+    setup = None
+    if not user.totp_enabled:
+        secret = decrypt(user.totp_secret_enc) if user.totp_secret_enc else ""
+        if not secret:
+            secret = new_totp_secret()
+            user.totp_secret_enc = encrypt(secret)
+            db.commit()
+        uri = totp_uri(secret, user.email)
+        setup = {"secret": secret, "qr": qr_svg(uri)}
+    return page(request, "security.html", user, setup=setup, msg=msg, error=error)
+
+
+@app.post("/app/securite/2fa", dependencies=CSRF)
+def web_security_2fa(request: Request, code: str = Form(...), action: str = Form("enable"), db: Session = Depends(get_db)):
+    user = _web_user(request, db)
+    if not user:
+        return RedirectResponse("/connexion", status_code=303)
+    rate_limit(request, f"totp:{user.id}", 10, 600)
+    if not verify_totp(decrypt(user.totp_secret_enc), code):
+        return RedirectResponse("/app/securite?error=code", status_code=303)
+    if action == "disable":
+        user.totp_enabled, user.totp_secret_enc = False, ""
+        audit(db, "totp_disabled", request, user)
+    else:
+        user.totp_enabled = True
+        audit(db, "totp_enabled", request, user)
+    auth.revoke_all_sessions(db, user)
+    return _login_response(user)
+
+
+@app.post("/app/securite/mot-de-passe", dependencies=CSRF)
+def web_change_password(request: Request, current: str = Form(...), password: str = Form(...), db: Session = Depends(get_db)):
+    user = _web_user(request, db)
+    if not user:
+        return RedirectResponse("/connexion", status_code=303)
+    rate_limit(request, f"pwchange:{user.id}", 10, 3600)
+    if not verify_password(current, user.password_hash):
+        audit(db, "password_change_failed", request, user)
+        return RedirectResponse("/app/securite?error=current", status_code=303)
+    problem = password_problem(password, user.email)
+    if problem:
+        return RedirectResponse("/app/securite?error=weak", status_code=303)
+    user.password_hash, user.password_changed_at = hash_password(password), datetime.now(UTC)
+    auth.revoke_all_sessions(db, user)
+    audit(db, "password_changed", request, user)
+    return _login_response(user)
+
+
+@app.post("/app/securite/deconnexion-partout", dependencies=CSRF)
+def web_logout_everywhere(request: Request, db: Session = Depends(get_db)):
+    user = _web_user(request, db)
+    if user:
+        auth.revoke_all_sessions(db, user)
+        audit(db, "logout_everywhere", request, user)
+    r = RedirectResponse("/connexion", status_code=303)
+    r.delete_cookie(session_cookie_name(), path="/", secure=settings.base_url.startswith("https"), httponly=True,
+                    samesite="lax")
+    return r
+
+
+from .admin import router as admin_router  # noqa: E402  (après la définition de page())
+
+app.include_router(admin_router)

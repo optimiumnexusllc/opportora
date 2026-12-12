@@ -1,7 +1,7 @@
 <!doctype html><html lang="{{ lang }}"><body style="margin:0;background:#fbf8f1;font-family:Segoe UI,Arial,sans-serif;color:#16201b">
 <div style="max-width:640px;margin:0 auto;padding:24px">
-<div style="font-family:Georgia,serif;font-size:24px;font-weight:700">Sika<span style="color:#b8860b">Tenders</span></div>
-<p>{{ t('email_hello', name=company.name, n=matches|length)|safe }}</p>
+<div style="font-family:Georgia,serif;font-size:24px;font-weight:700">{{ settings.app_name }}</div>
+<p>{{ t('email_hello', name=company.name|e, n=matches|length)|safe }}</p>
 {% for m in matches %}{% set tn = m.tender %}
 <div style="background:#fff;border:1px solid #e6dfd0;border-radius:10px;padding:18px;margin-bottom:14px">
   <div style="font-size:17px;font-weight:700;margin-bottom:4px"><a style="color:#1f5c45" href="{{ settings.base_url }}/app/ao/{{ tn.id }}">{{ tn.title }}</a></div>

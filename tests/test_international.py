@@ -17,7 +17,7 @@ def future(days):
 
 
 def signup(client, **kw):
-    r = client.post("/api/auth/signup", json={"password": "password123", **kw})
+    r = client.post("/api/auth/signup", json={"password": "Jollof-Lagos-2027", **kw})
     assert r.status_code == 200, r.text
     return {"Authorization": f"Bearer {r.json()['token']}"}
 

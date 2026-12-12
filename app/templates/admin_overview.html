@@ -1,0 +1,19 @@
+{% extends "base.html" %}{% block title %}Administration — {{ settings.app_name }}{% endblock %}
+{% block content %}<section><h2>Administration</h2>{% include "_admin_nav.html" %}
+<div class="grid g3">
+{% for label, key in [('Entreprises','companies'),('dont étrangères','foreign'),('Abonnements payants actifs','active_paid'),('Essais en cours','trials'),('Encaissé sur 30 jours (USD)','revenue_30d_usd'),('Suspendues','suspended'),('Appels d’offres (total)','tenders'),('Nouveaux sur 24 h','tenders_24h'),('Alertes envoyées sur 24 h','matches_24h')] %}
+<div class="card"><div class="price">{{ "{:,}".format(kpis[key] or 0).replace(",", " ") }}</div>{{ label }}</div>{% endfor %}
+</div>
+<div class="grid g3" style="margin-top:18px">
+<div class="card" style="grid-column:span 2"><h3>Dernières veilles</h3>
+<table><tr><th>Début</th><th>Sources</th><th>Collectés</th><th>Nouveaux</th><th>Alertes</th><th>Erreurs</th></tr>
+{% for r in runs %}<tr><td>{{ r.started_at.strftime('%d/%m %H:%M') }}</td><td>{{ r.stats.get('sources','…') }}</td><td>{{ r.stats.get('collected','…') }}</td><td>{{ r.stats.get('new','…') }}</td><td>{{ r.stats.get('matches','…') }}</td><td>{{ r.errors|length }}</td></tr>
+{% else %}<tr><td colspan="6" class="muted">Aucune veille pour l’instant.</td></tr>{% endfor %}</table>
+<form method="post" action="/admin/veille" style="margin-top:12px"><input type="hidden" name="csrf_token" value="{{ csrf }}">
+<button class="btn">Lancer une veille maintenant (sans envoi)</button></form></div>
+<div class="card"><h3>Alertes de sécurité</h3>
+{% for a in alerts %}<div class="meta">{{ a.at.strftime('%d/%m %H:%M') }} · <strong>{{ a.action }}</strong> · {{ a.target }} · {{ a.ip }}</div>
+{% else %}<p class="muted">Rien à signaler.</p>{% endfor %}
+<h3 style="margin-top:16px">Abonnements</h3>
+{% for plan, status, n in subs %}<div class="meta">{{ plan }} · {{ status }} : <strong>{{ n }}</strong></div>{% endfor %}</div>
+</div></section>{% endblock %}

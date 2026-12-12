@@ -1,0 +1,44 @@
+name: Application mobile
+on:
+  pull_request:
+    paths: ["mobile/**"]
+  push:
+    branches: [main]
+    paths: ["mobile/**"]
+  workflow_dispatch:
+    inputs:
+      platform: {description: "android | ios | all", default: "all"}
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults: {run: {working-directory: mobile}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22, cache: npm, cache-dependency-path: mobile/package-lock.json}
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npx expo export --platform android --platform ios --output-dir /tmp/export
+      - run: npm audit --omit=dev --audit-level=high
+
+  build:
+    needs: check
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    defaults: {run: {working-directory: mobile}}
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22, cache: npm, cache-dependency-path: mobile/package-lock.json}
+      - run: npm ci
+      - name: Builds Android et iOS (EAS)
+        if: env.EXPO_TOKEN != ''
+        run: npx eas-cli@latest build --platform ${{ github.event.inputs.platform || 'all' }} --profile production --non-interactive --no-wait
+      - if: env.EXPO_TOKEN == ''
+        run: echo "Secret EXPO_TOKEN absent : builds EAS ignorés."

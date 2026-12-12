@@ -95,7 +95,7 @@ async def store_and_analyze(db: Session, raws: list[RawTender], analyzer=None) -
 def match_and_deliver(db: Session, tenders: list[Tender], send: bool = True) -> dict:
     stats = {"matches": 0, "companies_notified": 0}
     for company in db.scalars(select(Company)):
-        if not is_active(company):
+        if company.suspended or not is_active(company):
             continue
         fresh: list[Match] = []
         for t in tenders:

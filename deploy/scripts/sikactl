@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# sikactl — pilotage de la plateforme sur le serveur (installé dans /usr/local/bin par install.sh)
+set -euo pipefail
+APP_DIR=${SIKA_DIR:-/opt/sikatenders}
+cd "$APP_DIR"
+export SIKA_IMAGE=${SIKA_IMAGE:-$(cat .current_image 2>/dev/null || echo "")}
+C=(docker compose -f docker-compose.prod.yml --env-file .env)
+need_image() { [ -n "$SIKA_IMAGE" ] || { echo "Aucune version déployée (.current_image vide)."; exit 1; }; }
+
+case "${1:-help}" in
+  status)      need_image; "${C[@]}" ps; echo; echo "Version : $SIKA_IMAGE"; tail -5 .deploy_history 2>/dev/null || true ;;
+  logs)        need_image; shift; "${C[@]}" logs -f --tail 200 "${@:-web}" ;;
+  update)      shift; ./scripts/deploy.sh "${1:?image:tag ou « build »}" ;;
+  build)       # construit l'image depuis les sources locales (/opt/sikatenders/src) puis déploie
+               git -C src pull --ff-only
+               tag="sikatenders:$(git -C src rev-parse --short=12 HEAD)"
+               docker build --pull -t "$tag" --build-arg GIT_SHA="$(git -C src rev-parse HEAD)" src
+               ./scripts/deploy.sh "$tag" ;;
+  rollback)    prev=$(tail -2 .deploy_history | head -1 | awk '{print $2}')
+               [ -n "$prev" ] || { echo "Pas de version précédente."; exit 1; }
+               ./scripts/deploy.sh "$prev" ;;
+  backup)      ./scripts/backup.sh manual ;;
+  restore)     shift; ./scripts/restore.sh "$@" ;;
+  veille)      need_image; shift; "${C[@]}" exec -T scheduler python -m app.pipeline "$@" ;;
+  sources)     need_image; shift; "${C[@]}" exec -T scheduler python -m app.check_sources "$@" ;;
+  create-admin|reset-2fa|revoke-sessions)
+               need_image; "${C[@]}" exec -T web python -m app.manage "$@" ;;
+  psql)        need_image; "${C[@]}" exec db psql -U sika -d sikatenders ;;
+  restart)     need_image; "${C[@]}" restart web scheduler ;;
+  *) cat <<HELP
+Usage : sikactl <commande>
+  status                    état des services et version en ligne
+  logs [web|scheduler|caddy|db]
+  update <image:tag>        déployer une version (sauvegarde + migrations + retour arrière auto)
+  build                     reconstruire depuis les sources du serveur et déployer
+  rollback                  revenir à la version précédente
+  backup | restore <fichier>
+  veille [sources…]         lancer une veille maintenant
+  sources [ids…]            contrôle de santé des portails
+  create-admin <e-mail>     créer (ou promouvoir) un administrateur
+  reset-2fa <e-mail>        réinitialiser la double authentification d'un utilisateur
+  revoke-sessions <e-mail>  fermer toutes les sessions d'un utilisateur
+  psql | restart
+HELP
+  ;;
+esac

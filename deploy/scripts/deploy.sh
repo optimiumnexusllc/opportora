@@ -11,8 +11,8 @@ log() { printf '\033[1;34m[deploy %s]\033[0m %s\n' "$(date -u +%H:%M:%S)" "$*"; 
 
 log "Image : $NEW_IMAGE (précédente : ${PREV_IMAGE:-aucune})"
 export SIKA_IMAGE=$NEW_IMAGE
-"${COMPOSE[@]}" pull web scheduler
-"${COMPOSE[@]}" up -d db
+if [[ "$NEW_IMAGE" == */* ]]; then "${COMPOSE[@]}" pull web scheduler; fi  # image locale : pas de pull
+"${COMPOSE[@]}" up -d db redis
 if [ -n "$PREV_IMAGE" ]; then log "Sauvegarde avant migration"; ./scripts/backup.sh pre-deploy; fi
 
 log "Migrations de la base"

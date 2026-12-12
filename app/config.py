@@ -59,6 +59,17 @@ class Settings(BaseSettings):
     stripe_webhook_secret: str = ""
     trial_days: int = 14
 
+    # --- Sécurité -------------------------------------------------------------
+    redis_url: str = ""  # ex. redis://:motdepasse@redis:6379/0 (limitation de débit partagée entre processus)
+    session_hours: int = 12  # durée d'une session web
+    access_minutes: int = 15  # durée d'un jeton d'accès mobile
+    refresh_days: int = 30  # durée d'un jeton de rafraîchissement mobile
+    admin_require_2fa: bool = True  # la console d'administration exige la double authentification
+    password_min_length: int = 10
+    login_max_failures: int = 5  # échecs avant verrouillage temporaire du compte
+    login_lock_minutes: int = 15
+    trusted_proxy_hops: int = 1  # Caddy devant l'application
+
     # --- Exploitation ---------------------------------------------------------
     sentry_dsn: str = ""
     log_level: str = "INFO"

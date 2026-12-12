@@ -4,6 +4,7 @@
 {% if saved %}<div class="alert ok">{{ t('profile_saved') }}</div>{% endif %}
 {% if error %}<div class="alert err">{{ error }}</div>{% endif %}
 <form method="post" class="card">
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
   <div class="row"><label>{{ t('sectors') }}</label><div class="checks">
     {% for code in SECTOR_CODES %}<label><input type="checkbox" name="sectors" value="{{ code }}" {% if code in company.sectors %}checked{% endif %}> {{ sector_label(code, lang) }}</label>{% endfor %}</div></div>
   <div class="row"><label>{{ t('countries_watched') }}</label>

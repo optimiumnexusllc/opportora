@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="narrow card"><h2>{{ t('forgot_title') }}</h2>
+{% if sent %}<div class="alert ok">{{ t('forgot_sent') }}</div>{% else %}
+<form method="post" action="/mot-de-passe-oublie">
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  <div class="row"><label>{{ t('email') }}</label><input type="email" name="email" required></div>
+  <button class="btn">{{ t('forgot_btn') }}</button>
+</form>{% endif %}</div>
+{% endblock %}

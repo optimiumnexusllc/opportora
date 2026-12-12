@@ -6,6 +6,7 @@
 <div class="grid g3" style="margin-top:18px">
 {% for p in PLANS.values() %}{% set price = price_for(p, company.country) %}
   <form method="post" class="card plan {% if p.code == sub.plan %}featured{% endif %}">
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
     <h3>{{ p.name }}</h3><div class="price">{{ money(price[0], price[1]) }} <small>{{ t('per_month') }}</small></div>
     <ul class="ticks">{% for f in (p.features if lang == 'fr' else p.features_en) %}<li>{{ f }}</li>{% endfor %}</ul>
     <button class="btn" name="plan" value="{{ p.code }}">{{ t('pay_month') }}</button>

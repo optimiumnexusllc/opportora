@@ -1,49 +1,93 @@
-# Pile de production SikaTenders — gérée par deploy/scripts/deploy.sh (ne pas lancer à la main sans SIKA_IMAGE).
+# Pile de production SikaTenders — gérée par sikactl / deploy.sh (SIKA_IMAGE doit être défini).
+#
+# Réseaux :
+#   edge    : Caddy ↔ web (seul Caddy publie des ports : 80/443)
+#   data    : web, scheduler ↔ PostgreSQL, Redis — réseau interne, SANS accès à Internet
+#   egress  : web, scheduler → Internet (portails, paiements, e-mails, DeerFlow sur l'hôte)
 name: sikatenders
+
+x-hardening: &hardening
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  restart: unless-stopped
+  logging: {driver: json-file, options: {max-size: "20m", max-file: "5"}}
+
 x-app: &app
+  <<: *hardening
   image: ${SIKA_IMAGE:?SIKA_IMAGE manquant}
   env_file: .env
   environment:
     SIKA_ENVIRONMENT: production
     SIKA_DATABASE_URL: postgresql+psycopg://sika:${POSTGRES_PASSWORD}@db:5432/sikatenders
-  extra_hosts: ["host.docker.internal:host-gateway"]  # accès à DeerFlow sur l'hôte
-  restart: unless-stopped
-  logging: {driver: json-file, options: {max-size: "20m", max-file: "5"}}
-  depends_on: {db: {condition: service_healthy}}
+    SIKA_REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+  extra_hosts: ["host.docker.internal:host-gateway"]
+  depends_on:
+    db: {condition: service_healthy}
+    redis: {condition: service_healthy}
+  pids_limit: 512
 
 services:
   db:
+    <<: *hardening
     image: postgres:16-alpine
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
     environment:
       POSTGRES_DB: sikatenders
       POSTGRES_USER: sika
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD manquant}
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
     volumes: [pgdata:/var/lib/postgresql/data]
+    networks: [data]
+    shm_size: 256mb
     healthcheck: {test: ["CMD-SHELL", "pg_isready -U sika -d sikatenders"], interval: 5s, retries: 20}
-    restart: unless-stopped
-    logging: {driver: json-file, options: {max-size: "20m", max-file: "3"}}
+
+  redis:
+    <<: *hardening
+    image: redis:7-alpine
+    cap_add: [CHOWN, SETGID, SETUID]
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?REDIS_PASSWORD manquant}", "--save", "", "--appendonly", "no",
+              "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru", "--rename-command", "FLUSHALL", "", "--rename-command", "CONFIG", ""]
+    networks: [data]
+    read_only: true
+    healthcheck: {test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping | grep PONG"], interval: 5s, retries: 20}
+    environment: {REDIS_PASSWORD: "${REDIS_PASSWORD}"}
 
   web:
     <<: *app
+    networks: [edge, data, egress]
+    read_only: true
+    tmpfs: ["/tmp:size=64m,mode=1777"]
+    mem_limit: 1g
 
   scheduler:
     <<: *app
     command: ["python", "-m", "app.scheduler"]
-    shm_size: 1gb  # Chromium
+    networks: [data, egress]
+    tmpfs: ["/tmp:size=512m,mode=1777"]
+    shm_size: 1gb  # Chromium (Browser-Use)
+    mem_limit: 3g
     healthcheck: {disable: true}
 
   caddy:
+    <<: *hardening
     image: caddy:2-alpine
+    cap_add: [NET_BIND_SERVICE]
     ports: ["80:80", "443:443", "443:443/udp"]
     environment:
       SIKA_DOMAIN: ${SIKA_DOMAIN:?SIKA_DOMAIN manquant}
       ACME_EMAIL: ${ACME_EMAIL:-admin@sikatenders.com}
+      ADMIN_ALLOW_IPS: ${ADMIN_ALLOW_IPS:-0.0.0.0/0 ::/0}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
+    networks: [edge]
     depends_on: [web]
-    restart: unless-stopped
+
+networks:
+  edge: {}
+  data: {internal: true}
+  egress: {}
 
 volumes:
   pgdata:

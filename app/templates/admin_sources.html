@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% block title %}Sources — Administration{% endblock %}
+{% block content %}<section><h2>Sources & veille</h2>{% include "_admin_nav.html" %}
+{% if request.query_params.get('started') %}<div class="alert ok">Veille lancée en arrière-plan.</div>{% endif %}
+<form method="post" action="/admin/veille" class="card"><input type="hidden" name="csrf_token" value="{{ csrf }}">
+<div class="grid g3"><div class="row" style="grid-column:span 2"><label>Sources (identifiants séparés par des virgules ; vide = toutes)</label><input name="sources" placeholder="bceao, worldbank-africa"></div>
+<div class="row"><label>Envoyer les alertes ?</label><select name="send"><option value="0">Non (test)</option><option value="1">Oui</option></select></div></div>
+<button class="btn">Lancer</button></form>
+<p class="muted">Dernière veille : {{ last.started_at.strftime('%d/%m/%Y %H:%M') if last else 'aucune' }}. Modifier les sources : fichier <code>app/sources.yaml</code> du dépôt (revue de code + déploiement automatique).</p>
+<table><tr><th>Source</th><th>Pays</th><th>Moteur</th><th>Vérifiée</th><th>Active</th><th>Avis collectés</th><th>Dernière erreur</th></tr>
+{% for s in sources %}<tr><td><strong>{{ s.id }}</strong><div class="meta">{{ s.name }}</div></td><td>{{ s.country }}</td><td>{{ s.engine }}</td>
+<td>{{ 'oui' if s.verified else 'à vérifier' }}</td><td>{{ 'oui' if s.enabled and s.url else 'non' }}</td><td>{{ counts.get(s.id, 0) }}</td>
+<td class="meta">{{ errors.get(s.id, '')[:120] }}</td></tr>{% endfor %}</table>
+</section>{% endblock %}

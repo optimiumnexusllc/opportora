@@ -2,10 +2,13 @@
 {% block content %}
 <div class="narrow card"><h2>{{ t('login_title') }}</h2>
 {% if error %}<div class="alert err">{{ error }}</div>{% endif %}
+{% if request.query_params.get('reset') %}<div class="alert ok">{{ t('reset_done') }}</div>{% endif %}
 <form method="post" action="/connexion">
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
   <div class="row"><label>{{ t('email') }}</label><input type="email" name="email" required></div>
   <div class="row"><label>{{ t('password') }}</label><input type="password" name="password" required></div>
   <button class="btn">{{ t('login_btn') }}</button>
 </form>
+<p class="muted"><a href="/mot-de-passe-oublie">{{ t('forgot_link') }}</a></p>
 <p class="muted">{{ t('no_account') }} <a href="/inscription">{{ t('cta_trial') }}</a></p></div>
 {% endblock %}

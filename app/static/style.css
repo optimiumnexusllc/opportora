@@ -53,3 +53,9 @@ footer{border-top:1px solid var(--line);margin-top:48px;padding:24px 0;color:var
 table{width:100%;border-collapse:collapse}
 td,th{padding:8px;border-bottom:1px solid var(--line);text-align:left}
 @media(max-width:640px){.hero h1{font-size:32px}nav a:not(.btn){display:none}}
+.adminnav{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 18px}
+.adminnav a{padding:7px 12px;border-radius:8px;border:1px solid var(--line);background:#fff;text-decoration:none;color:var(--ink);font-weight:600;font-size:14px}
+.adminnav a.active{background:var(--green);color:#fff;border-color:var(--green)}
+table{background:#fff}
+code{background:var(--gold-soft);padding:1px 5px;border-radius:4px}
+.adminnav a{margin-left:0}

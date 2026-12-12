@@ -54,46 +54,59 @@ Pour chaque PME abonnée, la plateforme ne garde que les avis qui correspondent 
 
 Browser-Use et DeerFlow sont tous deux sous licence MIT et utilisés comme moteurs, sans modification. Browser-Use est une dépendance Python à version fixe. DeerFlow tourne dans sa propre pile, sur le même VPS, sans être exposé à Internet.
 
+## Les briques de la plateforme
+
+| Brique | Où | Rôle |
+|---|---|---|
+| **Backend + API** | `app/` (FastAPI, PostgreSQL, Redis) | Veille, analyse, rapprochement, envoi, paiements, API web et mobile |
+| **Portail client** | `app/templates/` (FR/EN) | Inscription, tableau de bord, fiches d'appels d'offres, profil, partenaires, abonnement, sécurité du compte |
+| **Console d'administration** | `/admin` (`app/admin.py`) | Indicateurs, entreprises (formule, prolongation, suspension), utilisateurs (2FA, sessions), appels d'offres, sources et veille, paiements, partenariats, journal d'audit |
+| **Application mobile** | `mobile/` (Expo, Android et iOS) | Alertes push, liste et fiches des appels d'offres, suivi des candidatures |
+| **Exploitation** | `install.sh`, `deploy/`, `.github/workflows/` | Installation en une commande, `sikactl`, déploiement continu avec retour arrière, sauvegardes chiffrées |
+
+La sécurité est détaillée dans [SECURITY.md](SECURITY.md).
+
 ## Développement
 
 ```bash
 python -m venv .venv && . .venv/bin/activate
-make install test        # 15 tests
-make demo run            # http://localhost:8000 — demo@sikatenders.com / demo12345
+make install test        # 23 tests
+make demo run            # http://localhost:8000 — demo@sikatenders.com / Demo-SikaTenders-2027
 make veille s="worldbank-africa za-etenders"
 ```
 
-## Mise en production sur un VPS
+## Mise en production sur un VPS (tout-en-un)
 
-**Une seule fois :**
-1. Prenez un VPS Ubuntu 24.04, avec 4 Go de RAM au minimum (8 Go si DeerFlow tourne dessus).
-2. Lancez le script de préparation en root :
-   ```bash
-   curl -fsSL https://raw.githubusercontent.com/<compte>/<depot>/main/deploy/scripts/bootstrap_vps.sh -o bootstrap.sh
-   sudo bash bootstrap.sh --domain sikatenders.com --email vous@exemple.com --repo <compte>/<depot>
-   ```
-   Le script installe Docker, le pare-feu, fail2ban, les mises à jour automatiques, la mémoire d'échange (swap), l'utilisateur `deploy`, le fichier `.env` avec ses secrets générés et les sauvegardes quotidiennes. À la fin, il affiche la clé SSH à donner à GitHub.
-3. **DNS :** créez deux enregistrements A, `sikatenders.com` et `www`, qui pointent vers l'IP du VPS.
-4. **GitHub → Settings → Secrets → Actions :** ajoutez `VPS_HOST`, `VPS_USER` (= `deploy`) et `VPS_SSH_KEY`. Dans *Variables*, ajoutez `SIKA_DOMAIN`.
-5. Complétez `/opt/sikatenders/.env` : clés LLM, SMTP, paiements, WhatsApp.
-6. Facultatif : installez DeerFlow avec `sudo -u deploy /opt/sikatenders/scripts/install_deerflow.sh`.
+Il faut un VPS Ubuntu 24.04 avec 4 Go de RAM au minimum (8 Go avec DeerFlow) et une clé SSH. Lancez ensuite une seule commande :
 
-**Ensuite, chaque `git push` sur `main` :**
-1. Lance le lint, les tests, puis les migrations sur un vrai PostgreSQL.
-2. Construit l'image Docker et la publie sur GHCR.
-3. Sur le VPS : sauvegarde, migrations, redémarrage, puis contrôle de santé.
-4. **Revient automatiquement à la version précédente** si le contrôle échoue.
+```bash
+curl -fsSL https://raw.githubusercontent.com/<compte>/<depot>/main/install.sh -o install.sh
+sudo bash install.sh --domain sikatenders.com --email vous@exemple.com --repo <compte>/<depot> \
+     --token <jeton GitHub en lecture si le dépôt est privé> --admin-ips "<votre IP>/32" [--with-deerflow]
+```
 
-Le certificat HTTPS est obtenu et renouvelé automatiquement par Caddy.
+Le script enchaîne, dans l'ordre :
+1. la sécurisation du serveur ;
+2. la construction de l'image ;
+3. le démarrage de toute la pile : PostgreSQL, Redis, application, planificateur et Caddy avec HTTPS automatique ;
+4. les migrations ;
+5. la création du compte administrateur, avec un mot de passe provisoire affiché.
 
-| Opération | Commande (sur le VPS, dans `/opt/sikatenders`) |
+Il indique ensuite la configuration DNS et les secrets GitHub à créer. On peut le relancer sans risque.
+
+**Ensuite, à chaque `git push` sur `main` :**
+1. Contrôles : tests, analyses de sécurité, migrations sur un vrai PostgreSQL, scan de l'image.
+2. Publication de l'image.
+3. Déploiement : sauvegarde chiffrée, migrations, redémarrage, contrôle de santé.
+4. **Retour automatique à la version précédente** si le contrôle échoue.
+
+| Commande `sikactl` | Effet |
 |---|---|
-| État des services | `SIKA_IMAGE=$(cat .current_image) docker compose -f docker-compose.prod.yml ps` |
-| Journaux | `… logs -f web scheduler` |
-| Veille manuelle | `… exec scheduler python -m app.pipeline` |
-| Santé des portails | `… exec scheduler python -m app.check_sources` |
-| Sauvegarde / restauration | `./scripts/backup.sh` · `./scripts/restore.sh backups/<fichier>` |
-| Revenir à une version | `./scripts/deploy.sh ghcr.io/<compte>/<depot>:<sha>` (voir `.deploy_history`) |
+| `status` · `logs [service]` | État et journaux |
+| `update <image>` · `build` · `rollback` | Mise à jour, reconstruction locale, retour arrière |
+| `backup` · `restore <fichier>` | Sauvegardes chiffrées |
+| `veille [sources]` · `sources` | Veille immédiate, santé des portails |
+| `create-admin` · `reset-2fa` · `revoke-sessions <e-mail>` | Gestion des comptes sensibles |
 
 ## Avant le lancement commercial
 

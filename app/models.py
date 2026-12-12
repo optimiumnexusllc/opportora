@@ -35,6 +35,7 @@ class Company(Base):
     open_to_partnership: Mapped[bool] = mapped_column(Boolean, default=False)  # visible dans l'annuaire des partenaires
     partnership_offer: Mapped[str] = mapped_column(Text, default="")  # ce que l'entreprise apporte / recherche
     website: Mapped[str] = mapped_column(String(300), default="")
+    suspended: Mapped[bool] = mapped_column(Boolean, default=False)  # bloqué par l'administrateur
 
     @property
     def is_foreign(self) -> bool:
@@ -59,6 +60,12 @@ class User(Base):
     full_name: Mapped[str] = mapped_column(String(200), default="")
     is_admin: Mapped[bool] = mapped_column(Boolean, default=False)
     company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"))
+    # Sécurité
+    token_version: Mapped[int] = mapped_column(Integer, default=0)  # +1 = déconnexion de toutes les sessions
+    totp_secret_enc: Mapped[str] = mapped_column(String(300), default="")  # secret 2FA chiffré (Fernet)
+    totp_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    password_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     company: Mapped[Company] = relationship(back_populates="users")
 
 
@@ -152,6 +159,47 @@ class PartnerRequest(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     from_company: Mapped[Company] = relationship(foreign_keys=[from_company_id])
     to_company: Mapped[Company] = relationship(foreign_keys=[to_company_id])
+
+
+class RefreshToken(Base):
+    """Jeton de rafraîchissement (application mobile). Seule l'empreinte SHA-256 est stockée.
+    Rotation à chaque usage ; la réutilisation d'un jeton déjà consommé révoque toute la famille."""
+
+    __tablename__ = "refresh_tokens"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    family: Mapped[str] = mapped_column(String(32), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked: Mapped[bool] = mapped_column(Boolean, default=False)
+    device: Mapped[str] = mapped_column(String(200), default="")
+
+
+class DeviceToken(Base):
+    """Jeton de notification push (Expo) d'un téléphone."""
+
+    __tablename__ = "device_tokens"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    token: Mapped[str] = mapped_column(String(200), unique=True)
+    platform: Mapped[str] = mapped_column(String(20), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class AuditLog(Base):
+    """Journal d'audit : connexions, actions sensibles, actions d'administration, paiements."""
+
+    __tablename__ = "audit_logs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)
+    action: Mapped[str] = mapped_column(String(60), index=True)
+    user_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    company_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    ip: Mapped[str] = mapped_column(String(64), default="")
+    target: Mapped[str] = mapped_column(String(200), default="")
+    detail: Mapped[dict] = mapped_column(JSON, default=dict)
 
 
 class Run(Base):

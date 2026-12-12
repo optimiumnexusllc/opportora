@@ -1,0 +1,24 @@
+# Sécurité de SikaTenders
+
+## Signaler une faille
+Écrivez à **security@sikatenders.com** (sans ouvrir de ticket public). Accusé de réception sous 72 heures.
+
+## Mesures en place
+
+| Couche | Mesures |
+|---|---|
+| Comptes | Mots de passe PBKDF2-SHA256 (600 000 itérations, ré-hachage automatique), 10 caractères minimum, mots de passe courants refusés ; verrouillage temporaire après 5 échecs ; double authentification TOTP (obligatoire pour la console d'administration en production) ; réinitialisation par lien à usage unique (30 min) sans révéler l'existence d'un compte ; « déconnexion partout » |
+| Sessions web | Cookie `__Host-` HttpOnly, Secure, SameSite=Lax, 12 h ; jeton signé avec version (révocation instantanée) ; protection CSRF (double soumission) sur tous les formulaires |
+| API mobile | Jeton d'accès de 15 min ; jeton de rafraîchissement opaque (seule son empreinte est stockée), rotation à chaque usage, détection de réutilisation (révocation de toute la famille) ; stockage dans le Keychain / Keystore |
+| Application | Limitation de débit (Redis) : connexion, inscription, 2FA, réinitialisation ; en-têtes CSP stricte, HSTS preload, X-Frame-Options, Permissions-Policy, COOP/CORP ; secrets 2FA chiffrés (Fernet) ; documentation d'API désactivée en production ; isolation stricte des données par entreprise ; webhooks de paiement signés **et** revérifiés auprès du prestataire |
+| Administration | Console invisible (404) pour les non-administrateurs, filtrable par IP (`ADMIN_ALLOW_IPS`), 2FA obligatoire ; journal d'audit de toutes les actions sensibles |
+| Conteneurs | Utilisateur non-root, `no-new-privileges`, toutes capacités Linux retirées (ajouts minimaux), système de fichiers en lecture seule pour l'application, limites mémoire et processus ; base et Redis sur un réseau interne sans accès Internet ni port publié |
+| Serveur | Pare-feu (22/80/443), SSH par clé uniquement, fail2ban (sshd + récidive), mises à jour de sécurité automatiques, durcissement du noyau (sysctl), auditd |
+| Données | Sauvegardes quotidiennes chiffrées AES-256 (clé hors serveur), empreinte SHA-256, rétention 14 jours, copie externe possible (rclone) |
+| Chaîne logicielle | CI : tests, lint, Bandit, pip-audit, gitleaks, CodeQL (Python et TypeScript), Trivy (image et configuration) ; image bloquée si faille critique ; Dependabot ; versions épinglées (Browser-Use, DeerFlow) |
+
+## Points à traiter par l'exploitant
+- Garder `BACKUP_PASSPHRASE` dans un gestionnaire de mots de passe, hors du serveur.
+- Restreindre `ADMIN_ALLOW_IPS` aux adresses de l'équipe.
+- Activer la 2FA sur GitHub, le registraire du domaine, Stripe, CinetPay, Paystack, Expo et l'hébergeur.
+- Faire réaliser un test d'intrusion externe avant l'ouverture commerciale.
