@@ -522,3 +522,18 @@ class ConsortiumMessage(Base):
     text: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     company: Mapped[Company] = relationship()
+
+
+class Draft(Base):
+    """Pièce de l'offre rédigée avec l'assistant (champs saisis et texte modifié par l'entreprise)."""
+
+    __tablename__ = "drafts"
+    __table_args__ = (UniqueConstraint("company_id", "tender_id", "kind", name="uq_drafts_company_tender_kind"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), index=True)
+    tender_id: Mapped[int] = mapped_column(ForeignKey("tenders.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(40))
+    fields: Mapped[dict] = mapped_column(JSON, default=dict)
+    body: Mapped[str] = mapped_column(Text, default="")
+    engine: Mapped[str] = mapped_column(String(20), default="modele")  # modele | ia
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)

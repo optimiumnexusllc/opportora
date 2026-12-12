@@ -939,9 +939,16 @@ def web_tender(tender_id: int, request: Request, db: Session = Depends(get_db)):
     from .web_bonds import bond_context
 
     bond = bond_context(db, user.company, tender, verdict.requirements) if verdict else None
+    from . import drafting
+    from .models import Consortium, ConsortiumMember
+    from .web_drafting import drafts_for
+
+    has_consortium = db.scalar(select(Consortium.id).join(ConsortiumMember).where(
+        Consortium.tender_id == tender.id, ConsortiumMember.company_id == user.company_id)) is not None
     db.commit()  # critères de l'avis mis en cache
     return page(request, "tender.html", user, tender=tender, match=m, checklist=checklist, statuses=statuses,
                 verdict=verdict, dossier=dossier, criterion_text=gonogo.criterion_text, bench=bench, bond=bond,
+                draft_kinds=drafting.KINDS, drafts=drafts_for(db, user, tender.id), has_consortium=has_consortium,
                 dossier_error=request.query_params.get("dossier") == "erreur",
                 auto_ready=vault.ready_indexes(statuses), kind_label=vault.kind_label,
                 partners=partners_for(db, user.company, tender), sent=request.query_params.get("sent"),
@@ -1186,6 +1193,7 @@ from .web_awards import api as awards_api  # noqa: E402
 from .web_awards import router as awards_router  # noqa: E402
 from .web_bonds import router as bonds_router  # noqa: E402
 from .web_consortia import router as consortia_router  # noqa: E402
+from .web_drafting import router as drafting_router  # noqa: E402
 from .web_plans import api as plans_api  # noqa: E402
 from .web_plans import router as plans_router  # noqa: E402
 from .whatsapp_bot import router as whatsapp_router  # noqa: E402
@@ -1197,6 +1205,7 @@ app.include_router(awards_router)
 app.include_router(awards_api)
 app.include_router(bonds_router)
 app.include_router(consortia_router)
+app.include_router(drafting_router)
 
 
 @app.post("/app/securite/supprimer-compte", dependencies=CSRF)
@@ -1219,9 +1228,9 @@ def web_delete_account(request: Request, password: str = Form(...), confirm: str
 
 def company_data_models() -> list:
     """Tables dont chaque ligne appartient à une entreprise et disparaît avec elle."""
-    from .models import BondRequest, CompanyDocument, ConsortiumMember, ConsortiumMessage, PlanMatch, TenderDossier, WaMessage
+    from .models import BondRequest, CompanyDocument, ConsortiumMember, ConsortiumMessage, Draft, PlanMatch, TenderDossier, WaMessage
 
-    return [CompanyDocument, TenderDossier, WaMessage, PlanMatch, BondRequest, ConsortiumMessage, ConsortiumMember]
+    return [CompanyDocument, TenderDossier, WaMessage, PlanMatch, BondRequest, ConsortiumMessage, ConsortiumMember, Draft]
 
 
 def delete_user_account(db: Session, user: User, request: Request | None = None) -> None:

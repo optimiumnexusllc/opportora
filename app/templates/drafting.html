@@ -1,0 +1,35 @@
+{% extends "layout_app.html" %}
+{% from "_macros.html" import csrf_field with context %}
+{% block title %}{{ kinds[kind][0] }} — {{ brand.name }}{% endblock %}
+{% block content %}
+<a class="crumb" href="/app/ao/{{ tender.id }}#redaction">{{ t('back') }}</a>
+<header class="page-head"><div><h1>{{ kinds[kind][0] if lang == 'fr' else kinds[kind][1] }}</h1><p>{{ tender.title }}</p></div>
+<a class="btn" href="/app/ao/{{ tender.id }}/redaction/{{ kind }}/word">{{ t('draft_download') }}</a></header>
+{% if saved %}<div class="notice" role="status"><p>{{ t('draft_saved') }}</p></div>{% endif %}
+{% if ai_error %}<div class="notice error" role="alert"><p>{{ t('draft_ai_error') }}</p></div>{% endif %}
+<nav class="brand-tabs" aria-label="{{ t('draft_docs') }}">{% for k, labels in kinds.items() %}{% if k != 'accord_groupement' or consortium %}<a href="/app/ao/{{ tender.id }}/redaction/{{ k }}" {% if k == kind %}aria-current="page"{% endif %}>{{ labels[0] if lang == 'fr' else labels[1] }}</a>{% endif %}{% endfor %}</nav>
+<form method="post" class="brand-editor">{{ csrf_field() }}
+  <div>
+    <label for="body">{{ t('draft_text') }}<span class="hint">{{ t('draft_text_help') }}</span></label>
+    <textarea id="body" name="body" rows="28" style="font-size:15px;line-height:1.55">{{ body }}</textarea>
+    <div class="form-foot">
+      <button class="btn" name="action" value="save">{{ t('save') }}</button>
+      <button class="btn secondary" name="action" value="download">{{ t('draft_save_download') }}</button>
+      {% if kind == 'offre_technique' and ai %}<button class="btn secondary" name="action" value="ai">{{ t('draft_ai') }}</button>{% endif %}
+      {% if draft and draft.engine == 'ia' %}<span class="tag gold">{{ t('draft_by_ai') }}</span>{% endif %}
+    </div>
+  </div>
+  <aside class="aside-card">
+    <h2>{{ t('draft_fields') }}</h2>
+    {% for name, label in [('signatory_name', t('draft_f_signatory')), ('signatory_title', t('draft_f_title')), ('company_address', t('draft_f_address')), ('place', t('draft_f_place')), ('amount', t('draft_f_amount')), ('currency', t('draft_f_currency')), ('validity_days', t('draft_f_validity')), ('delay', t('draft_f_delay')), ('lot', t('draft_f_lot'))] %}
+      <div class="field"><label for="f-{{ name }}">{{ label }}</label><input id="f-{{ name }}" name="{{ name }}" value="{{ fields.get(name, '') }}" maxlength="300"></div>
+    {% endfor %}
+    {% if kind == 'pouvoir' %}
+      <div class="field"><label for="f-an">{{ t('draft_f_attorney') }}</label><input id="f-an" name="attorney_name" value="{{ fields.get('attorney_name', '') }}"></div>
+      <div class="field"><label for="f-at">{{ t('draft_f_attorney_title') }}</label><input id="f-at" name="attorney_title" value="{{ fields.get('attorney_title', '') }}"></div>
+    {% else %}<input type="hidden" name="attorney_name" value="{{ fields.get('attorney_name', '') }}"><input type="hidden" name="attorney_title" value="{{ fields.get('attorney_title', '') }}">{% endif %}
+    <button class="btn secondary wide" name="action" value="regenerate">{{ t('draft_regenerate') }}</button>
+    <p class="small muted" style="margin-top:8px">{{ t('draft_regenerate_help') }}</p>
+  </aside>
+</form>
+{% endblock %}

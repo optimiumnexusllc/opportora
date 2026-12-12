@@ -78,6 +78,18 @@
       <p class="muted small" style="margin-top:12px">{{ t('checklist_note') }}</p>
     </section>
 
+    {% if match %}
+    <section class="doc" id="redaction">
+      <h2>{{ t('draft_title') }}</h2>
+      <p class="small muted">{{ t('draft_help') }}</p>
+      <ul class="criteria">
+      {% for k, labels in draft_kinds.items() %}{% if k != 'accord_groupement' or has_consortium %}
+        <li class="{{ 'crit-ok' if k in drafts else '' }}"><span class="dot" aria-hidden="true"></span><span><a href="/app/ao/{{ tender.id }}/redaction/{{ k }}">{{ labels[0] if lang == 'fr' else labels[1] }}</a>{% if k in drafts %} <span class="muted small">— {{ t('draft_last', d=drafts[k].updated_at.strftime('%d/%m %H:%M')) }}</span>{% endif %}</span></li>
+      {% endif %}{% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+
     {% if brand.cfg.features.partners %}
     <section class="doc" id="partenaires">
       <h2>{{ t('partners_title') }}</h2>
