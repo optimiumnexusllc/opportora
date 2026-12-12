@@ -1,23 +1,76 @@
-{% extends "base.html" %}
+{% extends "layout_app.html" %}
+{% from "_macros.html" import due with context %}
+{% block title %}{{ t('nav_tenders') }} — {{ brand.name }}{% endblock %}
 {% block content %}
-<section>
-<h2>{{ t('tenders_for') }} {{ company.name }}</h2>
-{% if not active %}<div class="alert warn">{{ t('expired') }} <a href="/app/abonnement">{{ t('renew') }}</a></div>
-{% elif company.subscription.status == 'trial' %}<div class="alert warn">{{ t('trial_until') }} {{ company.subscription.current_period_end.strftime('%d/%m/%Y') }}. <a href="/app/abonnement">{{ t('choose_plan') }}</a></div>{% endif %}
-{% if not company.target_countries %}<div class="alert warn">{{ t('foreign_targets') }} <a href="/app/profil">{{ t('complete_profile') }}</a>.</div>{% endif %}
-{% if not company.sectors and not company.keywords %}<div class="alert warn">{{ t('fill_profile') }} <a href="/app/profil">{{ t('complete_profile') }}</a>.</div>{% endif %}
-<div class="list">
-{% for m in matches %}{% set t_ = m.tender %}
-  <div class="card tender">
-    <div>
-      <h4><a href="/app/ao/{{ t_.id }}">{{ t_.title }}</a></h4>
-      <div class="meta">{{ country_name(t_.country, lang) }}{% if t_.international %} · <span class="pill">{{ t('open_intl') }}</span>{% endif %}{% if t_.buyer %} · {{ t_.buyer }}{% endif %}{% if t_.deadline %} · <strong>{{ t('deadline') }} {{ t_.deadline.strftime('%d/%m/%Y') }}</strong>{% endif %}{% if t_.amount %} · {{ money(t_.amount, t_.currency) }}{% endif %}</div>
-      <div style="margin-top:6px">{% for r in m.reasons[:3] %}<span class="pill">{{ r }}</span>{% endfor %}{% if m.status != 'new' %}<span class="pill gold">{{ t('followed') if m.status == 'saved' else t('applied') }}</span>{% endif %}</div>
-    </div>
-    <div class="score">{{ m.score|round|int }}<div class="meta">{{ t('relevance') }}</div></div>
+<header class="page-head">
+  <div>
+    <h1>{{ t('nav_tenders') }}</h1>
+    <p>{% if counts.urgent %}{{ t('dash_urgent', n=counts.urgent) }}{% else %}{{ t('dash_sub', company=company.name) }}{% endif %}</p>
   </div>
-{% else %}
-  <div class="card"><p>{{ t('none_yet') }}</p></div>
+  <a class="btn secondary small" href="/app/profil">{{ t('adjust_profile') }}</a>
+</header>
+
+{% if not active %}<div class="notice error"><p>{{ t('expired') }} <a href="/app/abonnement">{{ t('renew') }}</a></p></div>
+{% elif company.subscription and company.subscription.status == 'trial' %}<div class="notice warn"><p>{{ t('trial_until') }} {{ company.subscription.current_period_end.strftime('%d/%m/%Y') }}. <a href="/app/abonnement">{{ t('choose_plan') }}</a></p></div>{% endif %}
+{% if not company.target_countries %}<div class="notice warn"><p>{{ t('foreign_targets') }} <a href="/app/profil">{{ t('complete_profile') }}</a>.</p></div>
+{% elif not company.sectors and not company.keywords %}<div class="notice warn"><p>{{ t('fill_profile') }} <a href="/app/profil">{{ t('complete_profile') }}</a>.</p></div>{% endif %}
+
+<nav class="tabs" aria-label="{{ t('filter_status') }}">
+  {% for key in ['ouverts', 'suivis', 'deposes', 'clos', 'ecartes', 'tous'] %}
+  <a href="?vue={{ key }}&tri={{ sort }}{% if country %}&pays={{ country }}{% endif %}" {% if view == key %}aria-current="page"{% endif %}>{{ t('view_' ~ key) }}{% if key in counts %}<span class="count">{{ counts[key] }}</span>{% endif %}</a>
+  {% endfor %}
+</nav>
+
+<form class="toolbar" method="get">
+  <input type="hidden" name="vue" value="{{ view }}">
+  <div class="filters">
+    <label class="sr-only" for="tri">{{ t('sort_by') }}</label>
+    <select id="tri" name="tri" data-autosubmit>
+      <option value="echeance" {% if sort == 'echeance' %}selected{% endif %}>{{ t('sort_deadline') }}</option>
+      <option value="pertinence" {% if sort == 'pertinence' %}selected{% endif %}>{{ t('sort_relevance') }}</option>
+      <option value="recents" {% if sort == 'recents' %}selected{% endif %}>{{ t('sort_recent') }}</option>
+    </select>
+    {% if countries|length > 1 %}
+    <label class="sr-only" for="pays">{{ t('country') }}</label>
+    <select id="pays" name="pays" data-autosubmit>
+      <option value="">{{ t('all_countries') }}</option>
+      {% for c in countries %}<option value="{{ c }}" {% if c == country %}selected{% endif %}>{{ country_name(c, lang) }}</option>{% endfor %}
+    </select>
+    {% endif %}
+    <noscript><button class="btn small secondary">{{ t('apply') }}</button></noscript>
+  </div>
+  <span class="muted small">{{ t('n_results', n=matches|length) }}</span>
+</form>
+
+{% if matches %}
+<ol class="register">
+{% for m in matches %}{% set tn = m.tender %}{% set d = days_left(tn.deadline) %}
+  <li>
+    <div class="when {{ 'soon' if d is not none and 0 <= d <= 7 }} {{ 'past' if d is not none and d < 0 }}">
+      {% if tn.deadline %}<b>{{ tn.deadline.strftime('%d/%m') }}</b>{{ due(tn.deadline, t) }}{% else %}<span class="muted">{{ t('deadline') }}<br>{{ t('to_check') }}</span>{% endif %}
+    </div>
+    <div>
+      <h3><a href="/app/ao/{{ tn.id }}">{{ tn.title }}</a></h3>
+      <div class="meta">{{ country_name(tn.country, lang) }}{% if tn.buyer %} — {{ tn.buyer }}{% endif %}{% if tn.amount %} — <span class="num">{{ money(tn.amount, tn.currency) }}</span>{% endif %}</div>
+      <div class="why">
+        {% if tn.international and tn.country != company.country %}<span class="tag gold">{{ t('open_intl') }}</span>{% endif %}
+        {% for r in m.reasons[:3] %}{% set txt = reason_text(r, lang) %}{% if txt %}<span class="tag plain">{{ txt }}</span>{% endif %}{% endfor %}
+      </div>
+    </div>
+    <div class="side-col">
+      <span class="score" title="{{ t('relevance') }}">{{ m.score|round|int }}<span class="muted">/100</span></span>
+      <span class="score-bar" aria-hidden="true"><i style="width:{{ m.score|round|int }}%"></i></span>
+      {% if m.status == 'saved' %}<span class="tag">{{ t('followed') }}</span>{% elif m.status == 'applied' %}<span class="tag gold">{{ t('applied') }}</span>{% elif m.status == 'dismissed' %}<span class="tag plain">{{ t('dismissed') }}</span>{% endif %}
+      {% if m.checklist_done %}<span class="muted small">{{ t('docs_ready', n=m.checklist_done|length) }}</span>{% endif %}
+    </div>
+  </li>
 {% endfor %}
-</div></section>
+</ol>
+{% else %}
+<div class="empty">
+  <h2>{{ t('empty_' ~ view ~ '_t') if view in ('ouverts', 'suivis', 'deposes') else t('empty_t') }}</h2>
+  <p>{{ t('empty_' ~ view) if view in ('ouverts', 'suivis', 'deposes') else t('empty') }}</p>
+  {% if view == 'ouverts' %}<a class="btn" href="/app/profil">{{ t('adjust_profile') }}</a>{% else %}<a class="btn secondary" href="/app">{{ t('view_ouverts') }}</a>{% endif %}
+</div>
+{% endif %}
 {% endblock %}

@@ -91,8 +91,9 @@ def new_totp_secret() -> str:
     return pyotp.random_base32()
 
 
-def totp_uri(secret: str, email: str) -> str:
-    return pyotp.TOTP(secret).provisioning_uri(name=email, issuer_name=get_settings().app_name)
+def totp_uri(secret: str, email: str, issuer: str | None = None) -> str:
+    """Lien d'enrôlement de l'application d'authentification, au nom de la marque du client."""
+    return pyotp.TOTP(secret).provisioning_uri(name=email, issuer_name=issuer or get_settings().app_name)
 
 
 def verify_totp(secret: str, code: str) -> bool:
@@ -116,6 +117,7 @@ class RateLimiter:
     def __init__(self):
         self._mem: dict[str, deque] = defaultdict(deque)
         self._lock = threading.Lock()
+        self._last_purge = time.time()
         self._redis = None
         url = get_settings().redis_url
         if url:
@@ -144,11 +146,22 @@ class RateLimiter:
             except Exception:  # noqa: BLE001
                 log.warning("Redis en erreur : limitation de débit en mémoire")
         with self._lock:
+            if now - self._last_purge > 600:
+                self._purge(now)
             q = self._mem[key]
             while q and q[0] <= now - window:
                 q.popleft()
             q.append(now)
             return len(q) <= limit
+
+    MAX_WINDOW = 24 * 3600  # aucune fenêtre de limitation ne dépasse une journée
+
+    def _purge(self, now: float) -> None:
+        """Supprime les clés inactives : la mémoire ne grossit pas avec le nombre d'adresses IP vues."""
+        stale = [k for k, q in self._mem.items() if not q or q[-1] <= now - self.MAX_WINDOW]
+        for k in stale:
+            del self._mem[k]
+        self._last_purge = now
 
     def count(self, key: str, window: int) -> int:
         now = time.time()

@@ -1,0 +1,6 @@
+{%- set th = brand.cfg.theme -%}
+<div style="padding:0 0 16px;border-bottom:3px solid {{ th.ink }};margin-bottom:20px">
+{%- if 'logo' in brand.assets -%}<img src="{{ brand.base_url }}{{ brand.asset_url('logo') }}" alt="{{ brand.name }}" height="32" style="height:32px;display:block">
+{%- else -%}{% set p = brand.logo_parts %}<span style="font-size:22px;font-weight:800;letter-spacing:-.02em;color:{{ th.ink }}">{{ p[0] }}<span style="color:{{ th.accent }}">{{ p[1] }}</span>{{ p[2] }}</span>{%- endif -%}
+<div style="color:#5B6478;font-size:13px;margin-top:4px">{{ brand.text('content', 'tagline', lang) }}</div>
+</div>

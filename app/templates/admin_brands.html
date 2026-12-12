@@ -1,0 +1,26 @@
+{% extends "layout_app.html" %}{% from "_macros.html" import csrf_field with context %}
+{% block title %}Marques — Administration{% endblock %}
+{% block content %}
+<header class="page-head"><div><h1>Marques</h1><p>Chaque marque a son nom, ses couleurs, ses domaines, ses tarifs, ses textes et ses administrateurs. Ses clients ne voient qu’elle.</p></div></header>
+{% if error == 'slug' %}<div class="notice error" role="alert"><p>Identifiant invalide ou déjà pris : 3 à 40 caractères, lettres minuscules, chiffres et tirets.</p></div>{% endif %}
+<div class="cols" style="grid-template-columns:minmax(0,1fr) 300px">
+  <div class="table-wrap"><table><thead><tr><th>Marque</th><th>Domaine</th><th class="num">Entreprises</th><th class="num">Payants</th><th class="num">30 j (USD)</th><th class="num">Commission</th><th>État</th></tr></thead><tbody>
+  {% for b, st, v in rows %}<tr>
+    <td><div class="brand-row"><span class="swatches" aria-hidden="true">{% for k in ['ink','primary','accent'] %}<i style="background:{{ v.cfg.theme[k] }}"></i>{% endfor %}</span>
+      <div><a href="/admin/marques/{{ b.slug }}"><strong>{{ b.name }}</strong></a>{% if b.is_default %} <span class="tag plain">par défaut</span>{% endif %}<br><span class="muted small">{{ b.slug }} — v{{ b.version }}</span></div></div></td>
+    <td class="small">{% if b.is_default %}{{ settings.base_url.split('//')[-1] }}{% else %}{{ v.verified_domains|join(', ') or '—' }}{% endif %}</td>
+    <td class="num">{{ st.companies }}</td><td class="num">{{ st.active }}</td><td class="num">{{ "{:,}".format(st.revenue_30d_usd).replace(",", " ") }}</td>
+    <td class="num">{{ '%g'|format(v.cfg.payments.commission_pct) }} %</td>
+    <td>{% if b.status == 'active' %}<span class="tag">active</span>{% else %}<span class="tag red">suspendue</span>{% endif %}</td></tr>{% endfor %}
+  </tbody></table></div>
+  <aside class="aside-card">
+    <h2>Nouvelle marque</h2>
+    <form method="post" action="/admin/marques">{{ csrf_field() }}
+      <div class="field"><label for="name">Nom affiché</label><input id="name" name="name" required maxlength="80" placeholder="Marchés Sahel Pro"></div>
+      <div class="field"><label for="slug">Identifiant<span class="hint">Dans les adresses techniques, non modifiable.</span></label><input id="slug" name="slug" required pattern="[a-z0-9][a-z0-9-]{1,38}[a-z0-9]" placeholder="sahel-pro"></div>
+      <div class="field"><label for="copy_from">Partir de</label><select id="copy_from" name="copy_from"><option value="">Réglages d’origine</option>{% for b, st, v in rows %}<option value="{{ b.slug }}">{{ b.name }}</option>{% endfor %}</select><span class="hint">Les clés de paiement ne sont jamais copiées.</span></div>
+      <button class="btn wide">Créer la marque</button>
+    </form>
+  </aside>
+</div>
+{% endblock %}

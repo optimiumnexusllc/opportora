@@ -1,14 +1,19 @@
-{% extends "base.html" %}
+{% extends "layout_public.html" %}
+{% from "_macros.html" import csrf_field with context %}
+{% block title %}{{ t('login_title') }} — {{ brand.name }}{% endblock %}
+{% block page_class %}narrow{% endblock %}
 {% block content %}
-<div class="narrow card"><h2>{{ t('login_title') }}</h2>
-{% if error %}<div class="alert err">{{ error }}</div>{% endif %}
-{% if request.query_params.get('reset') %}<div class="alert ok">{{ t('reset_done') }}</div>{% endif %}
-<form method="post" action="/connexion">
-  <input type="hidden" name="csrf_token" value="{{ csrf }}">
-  <div class="row"><label>{{ t('email') }}</label><input type="email" name="email" required></div>
-  <div class="row"><label>{{ t('password') }}</label><input type="password" name="password" required></div>
-  <button class="btn">{{ t('login_btn') }}</button>
-</form>
-<p class="muted"><a href="/mot-de-passe-oublie">{{ t('forgot_link') }}</a></p>
-<p class="muted">{{ t('no_account') }} <a href="/inscription">{{ t('cta_trial') }}</a></p></div>
+<div class="auth">
+  <h1>{{ t('login_title') }}</h1>
+  {% if error %}<div class="notice error" role="alert"><p>{{ error }}</p></div>{% endif %}
+  {% if request.query_params.get('reset') %}<div class="notice" role="status"><p>{{ t('reset_done') }}</p></div>{% endif %}
+  <form method="post" action="/connexion">
+    {{ csrf_field() }}
+    <div class="field"><label for="email">{{ t('email') }}</label><input id="email" type="email" name="email" autocomplete="username" required autofocus></div>
+    <div class="field"><label for="password">{{ t('password') }}</label><input id="password" type="password" name="password" autocomplete="current-password" required></div>
+    <button class="btn wide" type="submit">{{ t('login_btn') }}</button>
+  </form>
+  <p class="alt"><a href="/mot-de-passe-oublie">{{ t('forgot_link') }}</a></p>
+  {% if brand.cfg.features.signup_open %}<p class="alt">{{ t('no_account') }} <a href="/inscription">{{ t('cta_trial') }}</a></p>{% endif %}
+</div>
 {% endblock %}

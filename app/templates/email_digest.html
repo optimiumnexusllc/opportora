@@ -1,17 +1,21 @@
-<!doctype html><html lang="{{ lang }}"><body style="margin:0;background:#fbf8f1;font-family:Segoe UI,Arial,sans-serif;color:#16201b">
-<div style="max-width:640px;margin:0 auto;padding:24px">
-<div style="font-family:Georgia,serif;font-size:24px;font-weight:700">Opp<span style="color:#b8860b">or</span>tora</div>
-<div style="color:#5d6b63;font-size:13px;margin-bottom:12px">{{ settings.tagline_fr if lang == 'fr' else settings.tagline_en }}</div>
-<p>{{ t('email_hello', name=company.name|e, n=matches|length)|safe }}</p>
+<!doctype html><html lang="{{ lang }}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>{{ brand.name }}</title></head>
+{%- set th = brand.cfg.theme -%}
+<body style="margin:0;background:{{ th.paper }};font-family:-apple-system,'Segoe UI',Roboto,Arial,sans-serif;color:{{ th.ink }};font-size:15px;line-height:1.55">
+<div style="max-width:620px;margin:0 auto;padding:28px 20px">
+{% include "_email_head.html" %}
+<p style="margin:0 0 18px">{{ t('email_hello', name=company.name|e, n=matches|length)|safe }}</p>
 {% for m in matches %}{% set tn = m.tender %}
-<div style="background:#fff;border:1px solid #e6dfd0;border-radius:10px;padding:18px;margin-bottom:14px">
-  <div style="font-size:17px;font-weight:700;margin-bottom:4px"><a style="color:#1f5c45" href="{{ settings.base_url }}/app/ao/{{ tn.id }}">{{ tn.title }}</a></div>
-  <div style="color:#5d6b63;font-size:14px">{{ tn.country }}{% if tn.buyer %} · {{ tn.buyer }}{% endif %}{% if tn.deadline %} · <strong>{{ t('deadline') }} {{ tn.deadline.strftime('%d/%m/%Y') }}</strong>{% endif %} · {{ t('relevance') }} {{ m.score|round|int }}/100</div>
-  <p style="margin:10px 0">{{ tn.summary_for(lang) }}</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:{{ th.surface }};border:1px solid #DCE1E8;border-radius:6px;margin-bottom:14px"><tr><td style="padding:18px 20px">
+  {% if tn.deadline %}<div style="font-size:13px;font-weight:700;color:{{ th.danger }};margin-bottom:6px">{{ t('deadline') }} {{ tn.deadline.strftime('%d/%m/%Y') }}</div>{% endif %}
+  <div style="font-size:17px;font-weight:700;line-height:1.35;margin-bottom:4px"><a style="color:{{ th.ink }};text-decoration:none" href="{{ brand.base_url }}/app/ao/{{ tn.id }}">{{ tn.title }}</a></div>
+  <div style="color:#5B6478;font-size:14px">{{ country_name(tn.country, lang) }}{% if tn.buyer %} — {{ tn.buyer }}{% endif %} — {{ t('relevance') }} {{ m.score|round|int }}/100{% if tn.international and tn.country != company.country %} — <span style="color:{{ th.accent }};font-weight:700">{{ t('open_intl') }}</span>{% endif %}</div>
+  <p style="margin:12px 0">{{ tn.summary_for(lang) }}</p>
   {% set items = tn.checklist_for(lang) %}
-  <div style="font-weight:700;margin-top:8px">{{ t('email_docs') }}</div>
-  <ul style="margin:6px 0 0;padding-left:20px">{% for item in items[:10] %}<li>{{ item }}</li>{% endfor %}</ul>
-  {% if items|length > 10 %}<div style="color:#5d6b63;font-size:13px">{{ t('email_more', n=items|length - 10) }}</div>{% endif %}
-</div>{% endfor %}
-<p style="color:#5d6b63;font-size:13px">{{ t('email_footer') }} <a href="{{ settings.base_url }}/app/profil">{{ settings.base_url }}/app/profil</a></p>
+  {% if items %}<div style="font-weight:700;font-size:14px">{{ t('email_docs') }}</div>
+  <ul style="margin:6px 0 0;padding-left:20px;font-size:14px">{% for item in items[:8] %}<li>{{ item }}</li>{% endfor %}</ul>
+  {% if items|length > 8 %}<div style="color:#5B6478;font-size:13px;margin-top:4px">{{ t('email_more', n=items|length - 8) }}</div>{% endif %}{% endif %}
+  <div style="margin-top:14px"><a href="{{ brand.base_url }}/app/ao/{{ tn.id }}" style="display:inline-block;background:{{ th.primary }};color:{{ readable_on(th.primary) if readable_on is defined else '#fff' }};padding:10px 16px;border-radius:{{ th.radius }}px;text-decoration:none;font-weight:700;font-size:14px">{{ t('open_file') }}</a></div>
+</td></tr></table>{% endfor %}
+<p style="color:#5B6478;font-size:13px">{{ t('email_footer') }} <a href="{{ brand.base_url }}/app/profil" style="color:#5B6478">{{ t('nav_profile') }}</a></p>
+{% include "_email_foot.html" %}
 </div></body></html>

@@ -92,7 +92,7 @@ def test_two_factor_and_mobile_tokens_with_rotation():
         assert r.headers["location"] == "/connexion/2fa"
         token = csrf_of(c, "/connexion/2fa")
         r = c.post("/connexion/2fa", data={"code": "000000", "csrf_token": token}, follow_redirects=False)
-        assert r.status_code == 200 and "alert err" in r.text
+        assert r.status_code == 200 and "notice error" in r.text
         r = c.post("/connexion/2fa", data={"code": pyotp.TOTP(secret).now(), "csrf_token": token}, follow_redirects=False)
         assert r.status_code == 303 and r.headers["location"] == "/app"
 
@@ -105,14 +105,14 @@ def test_password_reset_and_logout_everywhere(monkeypatch):
         token = csrf_of(c, "/mot-de-passe-oublie")
         r = c.post("/mot-de-passe-oublie", data={"email": "reset@test.sn", "csrf_token": token})
         unknown = c.post("/mot-de-passe-oublie", data={"email": "nobody@test.sn", "csrf_token": token})
-        assert r.text.count("alert ok") == unknown.text.count("alert ok") == 1  # aucune fuite d'information
+        assert r.text.count('role="status"') == unknown.text.count('role="status"') == 1  # aucune fuite d'information
         token = csrf_of(c, f"/reinitialiser?token={sent['token']}")
         r = c.post("/reinitialiser", data={"token": sent["token"], "password": "Nouveau-Mot-2027", "csrf_token": token},
                    follow_redirects=False)
         assert r.status_code == 303
         assert c.get("/api/me", headers={"Authorization": f"Bearer {old}"}).status_code == 401  # anciennes sessions fermées
         r = c.post("/reinitialiser", data={"token": sent["token"], "password": "Encore-Autre-2027", "csrf_token": token})
-        assert "alert err" in r.text  # lien à usage unique
+        assert "notice error" in r.text  # lien à usage unique
         assert c.post("/api/auth/login", json={"email": "reset@test.sn", "password": "Nouveau-Mot-2027"}).status_code == 200
 
 

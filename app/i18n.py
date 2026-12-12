@@ -24,13 +24,13 @@ STRINGS: dict[str, tuple[str, str]] = {
                   "with a clear summary and the list of documents to submit."),
     "cta_try": ("Essayer {days} jours gratuitement", "Try free for {days} days"),
     "how": ("Comment ça marche", "How it works"),
-    "how1_t": ("1. Lecture des portails", "1. Portals are read"),
+    "how1_t": ("Les portails sont lus chaque nuit", "Portals are read every night"),
     "how1": ("Des agents de navigation parcourent chaque jour plus de 70 portails nationaux et internationaux, même lents ou complexes, et lisent les API officielles quand elles existent.",
              "Browsing agents visit 70+ national and international portals every day, even slow or complex ones, and use official APIs where available."),
-    "how2_t": ("2. Analyse de chaque avis", "2. Every notice is analysed"),
+    "how2_t": ("Chaque avis est analysé", "Every notice is analysed"),
     "how2": ("Un agent d'analyse lit l'avis et le dossier d'appel d'offres, en tire l'objet, l'acheteur, le montant, la date limite et la check-list des pièces.",
              "An analysis agent reads the notice and tender documents and extracts subject, buyer, amount, deadline and the document checklist."),
-    "how3_t": ("3. Envoi ciblé", "3. Targeted alerts"),
+    "how3_t": ("Vous recevez ce qui vous concerne", "You get what fits you"),
     "how3": ("Seuls les avis qui correspondent à vos secteurs, vos pays et votre capacité vous parviennent, par e-mail, WhatsApp ou Telegram.",
              "Only notices matching your sectors, countries and capacity reach you, by e-mail, WhatsApp or Telegram."),
     "pricing_title": ("Tarifs mensuels par entreprise", "Monthly pricing per company"),
@@ -199,6 +199,147 @@ STRINGS: dict[str, tuple[str, str]] = {
     "foreign_targets": ("Choisissez les pays africains où vous souhaitez candidater pour recevoir des avis :",
                         "Choose the African countries where you want to bid to receive notices:"),
 }
+STRINGS.update({
+    # navigation et cadre
+    "skip": ("Aller au contenu", "Skip to content"),
+    "nav_main": ("Navigation principale", "Main navigation"),
+    "nav_my_space": ("Mon espace", "My account"),
+    "nav_admin": ("Administration", "Administration"),
+    "nav_my_brand": ("Ma marque", "My brand"),
+    "preview_of": ("Aperçu de la marque", "Previewing brand"),
+    "preview_exit": ("quitter l'aperçu", "leave preview"),
+    "powered_by": ("Propulsé par", "Powered by"),
+    "contact": ("Contact", "Contact"),
+    "information": ("Informations", "Information"),
+    "and": ("et", "and"),
+    "apply": ("Appliquer", "Apply"),
+    "print": ("Imprimer la fiche", "Print this page"),
+    "message": ("Message", "Message"),
+    "reference": ("Référence", "Reference"),
+    "country": ("Pays", "Country"),
+    "buyer": ("Acheteur", "Buyer"),
+    # accueil
+    "account_deleted": ("Votre compte a été supprimé.", "Your account has been deleted."),
+    "trial_fine": ("Sans carte bancaire. Sans engagement.", "No card required. No commitment."),
+    "sample_notice": ("Exemple d'avis tel que vous le recevez", "Sample notice as you receive it"),
+    "seal_open": ("Ouvert aux entreprises étrangères", "Open to foreign companies"),
+    "sample_ref": ("AOI n° 2026-047/MS/DMP", "ICB no. 2026-047/MS/DMP"),
+    "sample_title": ("Fourniture et pose de systèmes solaires pour 24 centres de santé", "Supply and installation of solar systems for 24 health centres"),
+    "sample_buyer": ("Ministère de la Santé, Direction des marchés publics", "Ministry of Health, Procurement Directorate"),
+    "sample_deadline": ("avant la remise des offres", "until bid submission"),
+    "sample_doc1": ("Caution de soumission", "Bid security"),
+    "sample_doc2": ("Attestation de régularité fiscale", "Tax clearance certificate"),
+    "sample_doc3": ("Références de trois marchés similaires", "Three similar past contracts"),
+    "sample_doc4": ("Offre financière signée", "Signed financial offer"),
+    "how_sub": ("Trois étapes, chaque jour, sans que vous ayez à chercher.", "Three steps, every day, with no searching on your side."),
+    "for_smes_t": ("Entreprise africaine ? Ne laissez plus passer un marché.", "An African company? Never miss a tender again."),
+    "for_smes": ("Les avis sont dispersés entre des dizaines de portails, de journaux officiels et de sites de bailleurs. Vous recevez chaque matin ceux qui correspondent à votre métier, avec le délai restant et les pièces à réunir : vous consacrez votre temps à l'offre, pas à la recherche.",
+                 "Notices are scattered across dozens of portals, official gazettes and donor sites. Every morning you get those that fit your trade, with the time left and the documents to gather: your time goes into the bid, not the search."),
+    "coverage_t": ("Les pays couverts", "Countries covered"),
+    "coverage_sub": ("Portails nationaux, communautés régionales et grands bailleurs.", "National portals, regional bodies and major donors."),
+    "donors": ("Bailleurs et organisations", "Donors and organisations"),
+    "donors_list": ("Banque mondiale, Banque africaine de développement, Nations unies, UEMOA, CEMAC, CEDEAO", "World Bank, African Development Bank, United Nations, WAEMU, CEMAC, ECOWAS"),
+    "pricing_sub": ("Abonnement mensuel, sans engagement. Paiement par Mobile Money ou carte bancaire.", "Monthly subscription, no commitment. Pay by mobile money or card."),
+    "most_chosen": ("la plus choisie", "most chosen"),
+    # inscription et accès
+    "your_company": ("Votre entreprise", "Your company"),
+    "your_access": ("Votre accès", "Your sign-in"),
+    "email_pro": ("E-mail professionnel", "Work e-mail"),
+    "password_rule": ("{n} caractères au moins. Une phrase facile à retenir convient très bien.", "At least {n} characters. An easy-to-remember phrase works well."),
+    "keywords_help": ("Séparés par des virgules, par exemple : forage, panneaux solaires.", "Comma-separated, for example: borehole, solar panels."),
+    "accept_terms_1": ("J'accepte les", "I accept the"),
+    "have_account": ("Déjà inscrit ?", "Already registered?"),
+    "signup_closed": ("Les inscriptions sont fermées pour le moment. Écrivez-nous pour ouvrir un compte.", "Sign-ups are closed for now. Write to us to open an account."),
+    "signup_side_t": ("Ce qui se passe ensuite", "What happens next"),
+    "signup_side1": ("Les appels d'offres encore ouverts qui vous correspondent s'affichent dès votre inscription.", "Open tenders that fit you appear as soon as you sign up."),
+    "signup_side2": ("Chaque matin, les nouveaux avis arrivent par e-mail, et par WhatsApp si vous le souhaitez.", "Every morning, new notices arrive by e-mail, and WhatsApp if you wish."),
+    "signup_side3": ("Vous profitez de {days} jours d'essai gratuit, sans carte bancaire.", "You get a {days}-day free trial, no card needed."),
+    "err_terms_required": ("Acceptez les conditions générales pour créer votre compte.", "Accept the terms of use to create your account."),
+    "err_email_invalid": ("Cette adresse e-mail n'est pas valide.", "This e-mail address is not valid."),
+    "forgot_help": ("Indiquez l'e-mail de votre compte : nous vous envoyons un lien pour choisir un nouveau mot de passe.", "Enter your account e-mail: we'll send you a link to choose a new password."),
+    "back_login": ("Retour à la connexion", "Back to log in"),
+    "save_password": ("Enregistrer le mot de passe", "Save password"),
+    # erreurs
+    "error_code": ("Erreur {code}", "Error {code}"),
+    "error_401_t": ("Connexion requise", "Please log in"), "error_401": ("Connectez-vous pour accéder à cette page.", "Log in to view this page."),
+    "error_403_t": ("Accès refusé", "Access denied"), "error_403": ("Votre compte n'a pas accès à cette page.", "Your account can't access this page."),
+    "error_404_t": ("Page introuvable", "Page not found"), "error_404": ("Cette page n'existe pas ou a été déplacée. Vérifiez l'adresse ou repartez de l'accueil.", "This page doesn't exist or has moved. Check the address or start from the home page."),
+    "error_405_t": ("Action impossible", "Action not allowed"), "error_405": ("Cette action n'est pas possible depuis cette page.", "This action isn't possible from this page."),
+    "error_429_t": ("Trop de tentatives", "Too many attempts"), "error_429": ("Par sécurité, patientez quelques minutes avant de réessayer.", "For security, wait a few minutes before trying again."),
+    "back_home": ("Retour à l'accueil", "Back to home"),
+    "back_space": ("Retour à mon espace", "Back to my account"),
+    "contact_support": ("Écrire au support", "Contact support"),
+    # tableau de bord
+    "dash_sub": ("Appels d'offres sélectionnés pour {company}.", "Tenders selected for {company}."),
+    "dash_urgent": ("{n} date(s) limite(s) dans les 7 prochains jours.", "{n} deadline(s) in the next 7 days."),
+    "adjust_profile": ("Ajuster mon profil", "Adjust my profile"),
+    "filter_status": ("Filtrer par étape", "Filter by stage"),
+    "view_ouverts": ("À examiner", "To review"), "view_suivis": ("Suivis", "Following"), "view_deposes": ("Offres déposées", "Bids submitted"),
+    "view_clos": ("Clos", "Closed"), "view_ecartes": ("Écartés", "Dismissed"), "view_tous": ("Tous", "All"),
+    "sort_by": ("Trier", "Sort"), "sort_deadline": ("Date limite la plus proche", "Nearest deadline"),
+    "sort_relevance": ("Les plus pertinents", "Most relevant"), "sort_recent": ("Les plus récents", "Most recent"),
+    "all_countries": ("Tous les pays", "All countries"),
+    "n_results": ("{n} résultat(s)", "{n} result(s)"),
+    "closed": ("clos", "closed"), "due_today": ("aujourd'hui", "today"), "days_short": ("J-{n}", "{n} d left"),
+    "dismissed": ("écarté", "dismissed"),
+    "docs_ready": ("{n} pièce(s) prête(s)", "{n} document(s) ready"),
+    "empty_t": ("Rien ici", "Nothing here"), "empty": ("Aucun appel d'offres dans cette vue.", "No tenders in this view."),
+    "empty_ouverts_t": ("Aucun appel d'offres à examiner", "No tenders to review"),
+    "empty_ouverts": ("La veille tourne chaque matin. Élargissez vos pays ou vos mots-clés pour recevoir plus d'avis.", "Monitoring runs every morning. Add countries or keywords to receive more notices."),
+    "empty_suivis_t": ("Aucun appel d'offres suivi", "Not following any tender"),
+    "empty_suivis": ("Ouvrez un avis et choisissez « Suivre » : vous serez prévenu trois jours avant la date limite.", "Open a notice and choose “Follow”: you'll be reminded three days before the deadline."),
+    "empty_deposes_t": ("Aucune offre déposée", "No bids submitted"),
+    "empty_deposes": ("Quand vous déposez une offre, indiquez-le sur la fiche de l'appel d'offres pour garder l'historique.", "When you submit a bid, mark it on the tender page to keep a record."),
+    # fiche
+    "eligibility": ("Candidats", "Bidders"), "published": ("Publié le", "Published"),
+    "why_shown": ("Sélectionné pour vous :", "Selected for you:"),
+    "docs_progress": ("{done} pièce(s) prête(s) sur {total}", "{done} of {total} documents ready"),
+    "my_decision": ("Ma décision", "My decision"), "restore": ("Remettre dans la liste", "Put back in the list"),
+    "reminder_note": ("Pour un appel d'offres suivi, un rappel vous est envoyé trois jours avant la date limite.", "For a tender you follow, a reminder is sent three days before the deadline."),
+    "open_file": ("Ouvrir la fiche", "Open the tender"),
+    # profil
+    "profile_sub": ("Ces réglages décident des appels d'offres que vous recevez.", "These settings decide which tenders you receive."),
+    "profile_added": ("{n} appel(s) d'offres encore ouvert(s) correspondent à ce profil.", "{n} open tender(s) match this profile."),
+    "see_them": ("Les voir", "See them"),
+    "what_you_do": ("Votre métier", "What you do"),
+    "what_you_do_help": ("Secteurs et mots-clés servent à repérer les avis qui vous concernent.", "Sectors and keywords are used to spot the notices that concern you."),
+    "excluded_help": ("Un avis qui contient l'un de ces mots est ignoré.", "A notice containing any of these words is ignored."),
+    "countries_help": ("Les pays où vous pouvez répondre aux appels d'offres. Le nombre de pays dépend de votre formule.", "The countries where you can bid. The number of countries depends on your plan."),
+    "where_alerts_help": ("Les nouveaux avis arrivent chaque matin sur les canaux que vous renseignez.", "New notices arrive every morning on the channels you fill in."),
+    "wa_help": ("Au format international, par exemple +225 07 00 00 00 00.", "International format, for example +234 803 000 0000."),
+    "tg_help": ("Identifiant de discussion fourni par le robot de la plateforme.", "Chat ID provided by the platform bot."),
+    "partnership_help": ("Apparaître dans l'annuaire permet à d'autres entreprises de vous proposer un groupement. Vos coordonnées ne sont jamais affichées.", "Being listed lets other companies propose a joint bid. Your contact details are never shown."),
+    "save_profile": ("Enregistrer le profil", "Save profile"),
+    "save_profile_help": ("Les appels d'offres déjà ouverts sont réexaminés avec ce profil.", "Open tenders are re-checked against this profile."),
+    "err_plan_countries": ("Votre formule ne permet pas autant de pays.", "Your plan doesn't allow that many countries."),
+    "err_plan_world": ("Les marchés hors d'Afrique sont inclus dans la formule Entreprise.", "Tenders outside Africa are included in the Enterprise plan."),
+    # partenaires
+    "partners_sub": ("Les demandes de groupement reçues et envoyées.", "Joint-bid requests received and sent."),
+    "partners_not_listed": ("Votre entreprise n'apparaît pas dans l'annuaire des partenaires. Activez-le dans votre profil :", "Your company isn't listed in the partner directory. Turn it on in your profile:"),
+    "none_received": ("Aucune demande reçue.", "No requests received."),
+    "none_sent": ("Aucune demande envoyée.", "No requests sent."),
+    "req_sent": ("envoyée", "sent"), "req_accepted": ("acceptée", "accepted"), "req_declined": ("déclinée", "declined"),
+    "partner_mail_subject": ("{app} : {company} souhaite s'associer avec vous", "{app}: {company} would like to partner with you"),
+    # abonnement
+    "billing_sub": ("Votre formule, vos paiements et vos reçus.", "Your plan, payments and receipts."),
+    "sub_trial": ("essai gratuit", "free trial"), "sub_active": ("active", "active"),
+    "expired_short": ("expirée", "expired"),
+    "your_plan": ("votre formule", "your plan"),
+    "renew_month": ("Prolonger d'un mois", "Extend by one month"),
+    "pay_paid": ("payé", "paid"), "pay_pending": ("en attente", "pending"), "pay_failed": ("échoué", "failed"),
+    # sécurité
+    "security_sub": ("Protégez l'accès au compte de votre entreprise.", "Protect access to your company account."),
+    "twofa_why": ("Un code à six chiffres, en plus du mot de passe, à chaque connexion.", "A six-digit code, in addition to the password, at each log-in."),
+    "twofa_qr_alt": ("QR code à scanner avec votre application d'authentification", "QR code to scan with your authenticator app"),
+    "change_password_help": ("Toutes vos autres sessions seront fermées.", "All your other sessions will be closed."),
+    "admin_needs_2fa": ("La console d'administration demande la double authentification. Activez-la ci-dessous.", "The admin console requires two-factor authentication. Turn it on below."),
+    # rappels
+    "reminder_subject": ("{app} : {n} date(s) limite(s) dans 3 jours", "{app}: {n} deadline(s) in 3 days"),
+    "reminder_intro": ("Ces appels d'offres que vous suivez se clôturent bientôt ({n}) :", "These tenders you follow close soon ({n}):"),
+    "trial_mail_subject": ("{app} : votre essai se termine dans {days} jour(s)", "{app}: your trial ends in {days} day(s)"),
+    "trial_mail_body": ("Votre essai gratuit se termine dans {days} jour(s). Choisissez une formule pour continuer à recevoir les appels d'offres qui vous concernent.", "Your free trial ends in {days} day(s). Choose a plan to keep receiving the tenders that fit you."),
+})
+
 
 SECTORS = {
     "informatique": ("Informatique & télécoms", "IT & telecoms"),
@@ -230,3 +371,41 @@ def translator(lang: str):
 def sector_label(code: str, lang: str) -> str:
     pair = SECTORS.get(code)
     return pair[1 if lang == "en" else 0] if pair else code
+
+
+REASONS = {
+    "excluded": ("exclu : « {w} »", "excluded: “{w}”"),
+    "no_targets": ("aucun pays cible choisi", "no target country selected"),
+    "country_out": ("pays hors cible", "country not targeted"),
+    "outside_africa": ("marché hors d'Afrique", "outside Africa"),
+    "national_only": ("réservé aux entreprises nationales", "reserved for national companies"),
+    "expired": ("date limite dépassée", "deadline passed"),
+    "too_small": ("montant sous votre seuil", "below your minimum amount"),
+    "too_big": ("montant au-dessus de votre capacité", "above your maximum amount"),
+    "sector": ("votre secteur : {s}", "your sector: {s}"),
+    "sector_words": ("vocabulaire de votre secteur : {s}", "words from your sector: {s}"),
+    "kw_title": ("« {w} » dans l'objet", "“{w}” in the title"),
+    "kw": ("mot-clé « {w} »", "keyword “{w}”"),
+    "home": ("marché dans votre pays", "in your country"),
+    "open_intl": ("ouvert aux entreprises étrangères", "open to foreign companies"),
+    "intl_unknown": ("ouverture aux étrangers à vérifier", "foreign eligibility to check"),
+    "local_partner": ("partenaire local conseillé", "local partner recommended"),
+    "days": ("{n} jours pour préparer l'offre", "{n} days to prepare the bid"),
+    "short": ("délai court : {n} jours", "short deadline: {n} days"),
+}
+
+
+def reason_text(reason, lang: str) -> str:
+    """Raison de pertinence dans la langue du lecteur (les anciennes raisons texte restent affichées telles quelles)."""
+    if isinstance(reason, str):
+        return reason
+    pair = REASONS.get(reason.get("k", ""))
+    if not pair:
+        return ""
+    params = dict(reason)
+    if "s" in params:
+        params["s"] = sector_label(params["s"], lang).lower()
+    try:
+        return pair[1 if lang == "en" else 0].format(**params)
+    except (KeyError, IndexError):
+        return pair[1 if lang == "en" else 0]

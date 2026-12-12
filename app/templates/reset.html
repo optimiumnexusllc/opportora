@@ -1,11 +1,15 @@
-{% extends "base.html" %}
+{% extends "layout_public.html" %}
+{% from "_macros.html" import csrf_field with context %}
+{% block page_class %}narrow{% endblock %}
 {% block content %}
-<div class="narrow card"><h2>{{ t('reset_title') }}</h2>
-{% if error %}<div class="alert err">{{ error }}</div>{% endif %}
-{% if token %}<form method="post" action="/reinitialiser">
-  <input type="hidden" name="csrf_token" value="{{ csrf }}">
-  <input type="hidden" name="token" value="{{ token }}">
-  <div class="row"><label>{{ t('new_password') }}</label><input type="password" name="password" minlength="10" maxlength="256" autocomplete="new-password" required></div>
-  <button class="btn">{{ t('save') }}</button>
-</form>{% else %}<p><a href="/mot-de-passe-oublie">{{ t('forgot_link') }}</a></p>{% endif %}</div>
+<div class="auth">
+  <h1>{{ t('reset_title') }}</h1>
+  {% if error %}<div class="notice error" role="alert"><p>{{ error }}</p></div>{% endif %}
+  {% if token %}<form method="post" action="/reinitialiser">
+    {{ csrf_field() }}
+    <input type="hidden" name="token" value="{{ token }}">
+    <div class="field"><label for="password">{{ t('new_password') }}<span class="hint">{{ t('password_rule', n=settings.password_min_length) }}</span></label><input id="password" type="password" name="password" minlength="{{ settings.password_min_length }}" maxlength="256" autocomplete="new-password" required></div>
+    <button class="btn wide" type="submit">{{ t('save_password') }}</button>
+  </form>{% else %}<p><a href="/mot-de-passe-oublie">{{ t('forgot_link') }}</a></p>{% endif %}
+</div>
 {% endblock %}

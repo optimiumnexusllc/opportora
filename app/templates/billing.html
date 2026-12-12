@@ -1,19 +1,31 @@
-{% extends "base.html" %}
+{% extends "layout_app.html" %}
+{% from "_macros.html" import csrf_field with context %}
+{% block title %}{{ t('nav_billing') }} — {{ brand.name }}{% endblock %}
 {% block content %}
-<section><h2>{{ t('nav_billing') }}</h2>
-<div class="card">{{ t('current_plan') }} : <strong>{{ PLANS[sub.plan].name }}</strong> ({{ t('trial') if sub.status == 'trial' else sub.status }})
- — {{ t('valid_until') if active else t('expired_since') }} {{ sub.current_period_end.strftime('%d/%m/%Y') }}</div>
-<div class="grid g3" style="margin-top:18px">
-{% for p in PLANS.values() %}{% set price = price_for(p, company.country) %}
-  <form method="post" class="card plan {% if p.code == sub.plan %}featured{% endif %}">
-  <input type="hidden" name="csrf_token" value="{{ csrf }}">
-    <h3>{{ p.name }}</h3><div class="price">{{ money(price[0], price[1]) }} <small>{{ t('per_month') }}</small></div>
-    <ul class="ticks">{% for f in (p.features if lang == 'fr' else p.features_en) %}<li>{{ f }}</li>{% endfor %}</ul>
-    <button class="btn" name="plan" value="{{ p.code }}">{{ t('pay_month') }}</button>
-  </form>
-{% endfor %}</div>
-<p class="muted">{{ t('pay_note') }}</p>
-{% if payments %}<h3>{{ t('history') }}</h3><table><tr><th>{{ t('date') }}</th><th>{{ t('plan') }}</th><th>{{ t('amount') }}</th><th>{{ t('status') }}</th></tr>
-{% for p in payments %}<tr><td>{{ p.created_at.strftime('%d/%m/%Y') }}</td><td>{{ p.plan }}</td><td>{{ money(p.amount, p.currency) }}</td><td>{{ p.status }}</td></tr>{% endfor %}</table>{% endif %}
-</section>
+<header class="page-head"><div><h1>{{ t('nav_billing') }}</h1><p>{{ t('billing_sub') }}</p></div></header>
+{% if sub %}
+<div class="summary-line">
+  <div><span>{{ t('current_plan') }}</span><b>{{ plan_name(PLANS[sub.plan], pricing_brand, lang) }}</b></div>
+  <div><span>{{ t('status') }}</span><b>{{ t('sub_' ~ sub.status) if sub.status in ('trial', 'active') else sub.status }}{% if not active %} — {{ t('expired_short') }}{% endif %}</b></div>
+  <div><span>{{ t('valid_until') if active else t('expired_since') }}</span><b class="num">{{ sub.current_period_end.strftime('%d/%m/%Y') }}</b></div>
+</div>
+{% endif %}
+<div class="plans">
+{% for p in resolved_plans(pricing_brand, lang) %}{% set price = price_for(p, company.country, pricing_brand) %}
+  <div class="plan {{ 'current' if sub and p.code == sub.plan }}">
+    <h2 style="font-size:19px;margin:0">{{ p.name }}{% if sub and p.code == sub.plan %} <span class="tag">{{ t('your_plan') }}</span>{% endif %}</h2>
+    <div class="amount">{{ money(price[0], price[1]) }} <small class="muted" style="font-size:14px;font-weight:500">{{ t('per_month') }}</small></div>
+    <ul>{% for f in (p.features if lang == 'fr' else p.features_en) %}<li>{{ f }}</li>{% endfor %}</ul>
+    <form method="post">{{ csrf_field() }}<button class="btn {{ '' if sub and p.code == sub.plan else 'secondary' }} wide" name="plan" value="{{ p.code }}">{{ t('renew_month') if sub and p.code == sub.plan else t('pay_month') }}</button></form>
+  </div>
+{% endfor %}
+</div>
+<p class="muted small" style="margin-top:16px">{{ t('pay_note') }}</p>
+{% if payments %}
+<h2 style="font-size:18px;margin-top:32px">{{ t('history') }}</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>{{ t('date') }}</th><th>{{ t('plan') }}</th><th class="num">{{ t('amount') }}</th><th>{{ t('status') }}</th><th>{{ t('reference') }}</th></tr></thead><tbody>
+{% for p in payments %}<tr><td class="num">{{ p.created_at.strftime('%d/%m/%Y') }}</td><td>{{ plan_name(PLANS[p.plan], pricing_brand, lang) if p.plan in PLANS else p.plan }}</td><td class="num">{{ money(p.amount, p.currency) }}</td><td>{{ t('pay_' ~ p.status) if p.status in ('paid', 'pending', 'failed') else p.status }}</td><td class="muted small">{{ p.transaction_id }}</td></tr>{% endfor %}
+</tbody></table></div>
+{% endif %}
 {% endblock %}

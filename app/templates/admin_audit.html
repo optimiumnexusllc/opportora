@@ -1,7 +1,10 @@
-{% extends "base.html" %}{% block title %}Journal d’audit — Administration{% endblock %}
-{% block content %}<section><h2>Journal d’audit</h2>{% include "_admin_nav.html" %}
-<form method="get" class="row" style="max-width:360px"><select name="action"><option value="">Toutes les actions</option>
-{% for a in actions %}<option value="{{ a }}" {% if a == action %}selected{% endif %}>{{ a }}</option>{% endfor %}</select><button class="btn ghost" style="margin-top:6px">Filtrer</button></form>
-<table><tr><th>Date (UTC)</th><th>Action</th><th>Utilisateur</th><th>Cible</th><th>IP</th><th>Détail</th></tr>
-{% for l in logs %}<tr><td>{{ l.at.strftime('%d/%m/%Y %H:%M:%S') }}</td><td>{{ l.action }}</td><td>{{ l.user_id or '' }}</td><td>{{ l.target }}</td><td>{{ l.ip }}</td><td class="meta">{{ l.detail }}</td></tr>{% endfor %}</table>
-</section>{% endblock %}
+{% extends "layout_app.html" %}
+{% block title %}Journal d’audit — Administration{% endblock %}
+{% block content %}
+<header class="page-head"><div><h1>Journal d’audit</h1><p>Connexions, modifications et actions sensibles, horodatées en UTC.</p></div>
+<form method="get" class="filters"><label class="sr-only" for="action">Action</label><select id="action" name="action" data-autosubmit><option value="">Toutes les actions</option>
+{% for a in actions %}<option value="{{ a }}" {% if a == action %}selected{% endif %}>{{ a }}</option>{% endfor %}</select><noscript><button class="btn secondary small">Filtrer</button></noscript></form></header>
+<div class="table-wrap"><table><thead><tr><th>Date (UTC)</th><th>Action</th><th>Utilisateur</th><th>Cible</th><th>IP</th><th>Détail</th></tr></thead><tbody>
+{% for l in logs %}<tr><td class="num nowrap">{{ l.at.strftime('%d/%m/%Y %H:%M:%S') }}</td><td><strong>{{ l.action }}</strong></td><td>{{ l.user_id or '' }}</td><td class="small">{{ l.target }}</td><td class="small num">{{ l.ip }}</td><td class="small muted">{{ l.detail }}</td></tr>
+{% else %}<tr><td colspan="6" class="muted">Aucune entrée.</td></tr>{% endfor %}</tbody></table></div>
+{% endblock %}

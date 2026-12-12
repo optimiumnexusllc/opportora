@@ -55,8 +55,10 @@ CINETPAY = {"XOF", "XAF", "GNF", "CDF"}
 PAYSTACK = {"NG": "NGN", "GH": "GHS", "KE": "KES", "ZA": "ZAR", "CI": "XOF"}
 
 
-def provider_for(country: str) -> str:
+def provider_for(country: str, bv=None) -> str:
     s = get_settings()
+    if _brand_stripe_key(bv):
+        return "stripe"  # la marque encaisse sur son propre compte Stripe
     cur = currency_of(country)
     if country in PAYSTACK and s.paystack_secret_key and (country != "CI" or not s.cinetpay_api_key):
         return "paystack"
@@ -67,10 +69,23 @@ def provider_for(country: str) -> str:
     return "demo"
 
 
-def price_for(plan: Plan, country: str) -> tuple[int, str]:
-    """Prix mensuel et monnaie facturée pour une entreprise de ce pays."""
+def price_for(plan: Plan, country: str, bv=None) -> tuple[int, str]:
+    """Prix mensuel et monnaie facturée pour une entreprise de ce pays (tarifs propres à la marque inclus)."""
+    o = _override(plan, bv)
+    if o:
+        from dataclasses import replace
+
+        plan = replace(plan, price_fcfa=o.price_fcfa if o.price_fcfa is not None else plan.price_fcfa,
+                       price_usd=o.price_usd if o.price_usd is not None else plan.price_usd,
+                       price_eur=o.price_eur if o.price_eur is not None else plan.price_eur)
     cur = currency_of(country)
-    provider = provider_for(country)
+    provider = provider_for(country, bv)
+    if provider == "stripe" and _brand_stripe_key(bv):
+        if cur == "EUR":
+            return plan.price_eur, "EUR"
+        if cur in ("XOF", "XAF"):
+            return plan.price_fcfa, cur  # Stripe accepte le franc CFA (XOF, XAF)
+        return plan.price_usd, "USD"
     if cur in ("XOF", "XAF"):
         return plan.price_fcfa, cur
     if cur == "EUR":  # partenaires européens : facturés en euros (Stripe)
@@ -82,9 +97,58 @@ def price_for(plan: Plan, country: str) -> tuple[int, str]:
     return plan.price_usd, "USD"
 
 
-def start_trial(company: Company) -> Subscription:
-    end = datetime.now(UTC) + timedelta(days=get_settings().trial_days)
-    return Subscription(company=company, plan="pro", status="trial", current_period_end=end)
+def start_trial(company: Company, days: int | None = None, plan: str = "pro") -> Subscription:
+    end = datetime.now(UTC) + timedelta(days=get_settings().trial_days if days is None else days)
+    return Subscription(company=company, plan=plan if plan in PLANS else "pro", status="trial", current_period_end=end)
+
+
+# Monnaies sans subdivision chez Stripe : le montant est transmis tel quel (pas de × 100)
+STRIPE_ZERO_DECIMAL = {"BIF", "CLP", "DJF", "GNF", "JPY", "KMF", "KRW", "MGA", "PYG", "RWF", "UGX", "VND", "VUV",
+                       "XAF", "XOF", "XPF"}
+
+
+def stripe_amount(amount: int, currency: str) -> int:
+    return amount if currency.upper() in STRIPE_ZERO_DECIMAL else amount * 100
+
+
+# ------------------------------------------------------------------------- marque blanche ---
+def _override(plan: Plan, bv):
+    return bv.cfg.pricing.plans.get(plan.code) if bv is not None else None
+
+
+def plans_for(bv=None) -> list[Plan]:
+    """Formules proposées par une marque (toutes par défaut)."""
+    out = [p for p in PLANS.values() if not (_override(p, bv) and not _override(p, bv).enabled)]
+    return out or list(PLANS.values())
+
+
+def resolved_plans(bv=None, lang: str = "fr") -> list[Plan]:
+    """Formules de la marque avec leurs noms et prix propres, prêtes à afficher."""
+    from dataclasses import replace
+
+    out = []
+    for p in plans_for(bv):
+        o = _override(p, bv)
+        if o:
+            p = replace(p, name=plan_name(p, bv, lang),
+                        price_fcfa=o.price_fcfa if o.price_fcfa is not None else p.price_fcfa,
+                        price_usd=o.price_usd if o.price_usd is not None else p.price_usd,
+                        price_eur=o.price_eur if o.price_eur is not None else p.price_eur)
+        out.append(p)
+    return out
+
+
+def plan_name(plan: Plan, bv=None, lang: str = "fr") -> str:
+    o = _override(plan, bv)
+    return (o.name.get(lang) if o else "") or plan.name
+
+
+def _brand_stripe_key(bv) -> str:
+    from .security import decrypt
+
+    if bv is None or bv.cfg.payments.mode != "own_stripe" or not bv.cfg.payments.stripe_secret_enc:
+        return ""
+    return decrypt(bv.cfg.payments.stripe_secret_enc)
 
 
 def is_active(company: Company) -> bool:
@@ -104,16 +168,23 @@ def activate(sub: Subscription, plan: str, months: int = 1) -> None:
     sub.current_period_end = max(end, now) + timedelta(days=30 * months)
 
 
-async def create_checkout(company: Company, plan_code: str, email: str) -> tuple[Payment, str]:
+async def create_checkout(company: Company, plan_code: str, email: str, bv=None) -> tuple[Payment, str]:
     """Crée le paiement chez le bon prestataire et renvoie l'URL de la page de paiement."""
     s = get_settings()
     plan = PLANS[plan_code]
-    amount, currency = price_for(plan, company.country)
-    provider = provider_for(company.country)
-    payment = Payment(company_id=company.id, transaction_id=f"SKT-{uuid.uuid4().hex[:16].upper()}",
-                      plan=plan.code, amount=amount, currency=currency, provider=provider)
-    label = f"{s.app_name} {plan.name} — 1 mois"
-    back = f"{s.base_url}/app/abonnement"
+    if plan not in plans_for(bv):
+        raise ValueError("Formule non proposée")
+    amount, currency = price_for(plan, company.country, bv)
+    provider = provider_for(company.country, bv)
+    brand_key = _brand_stripe_key(bv)
+    payment = Payment(company_id=company.id, transaction_id=f"OPP-{uuid.uuid4().hex[:16].upper()}",
+                      plan=plan.code, amount=amount, currency=currency, provider=provider,
+                      brand_id=bv.id if bv is not None else None,
+                      commission_pct=bv.cfg.payments.commission_pct if bv is not None and not bv.is_default else 0.0)
+    brand_name = bv.name if bv is not None else s.app_name
+    base = bv.base_url if bv is not None else s.base_url
+    label = f"{brand_name} {plan_name(plan, bv)} — 1 mois"
+    back = f"{base}/app/abonnement"
     async with httpx.AsyncClient(timeout=30) as client:
         if provider == "cinetpay":
             r = await client.post("https://api-checkout.cinetpay.com/v2/payment", json={
@@ -135,11 +206,11 @@ async def create_checkout(company: Company, plan_code: str, email: str) -> tuple
             r.raise_for_status()
             return payment, r.json()["data"]["authorization_url"]
         if provider == "stripe":
-            r = await client.post("https://api.stripe.com/v1/checkout/sessions", auth=(s.stripe_secret_key, ""), data={
+            r = await client.post("https://api.stripe.com/v1/checkout/sessions", auth=(brand_key or s.stripe_secret_key, ""), data={
                 "mode": "payment", "success_url": back, "cancel_url": back, "client_reference_id": payment.transaction_id,
                 "customer_email": email, "line_items[0][quantity]": 1,
                 "line_items[0][price_data][currency]": currency.lower(),
-                "line_items[0][price_data][unit_amount]": amount * 100,
+                "line_items[0][price_data][unit_amount]": stripe_amount(amount, currency),
                 "line_items[0][price_data][product_data][name]": label,
                 "metadata[transaction_id]": payment.transaction_id})
             r.raise_for_status()
@@ -172,8 +243,8 @@ def verify_paystack_signature(body: bytes, signature: str) -> bool:
     return bool(secret) and hmac.compare_digest(hmac.new(secret, body, hashlib.sha512).hexdigest(), signature or "")
 
 
-def verify_stripe_signature(body: bytes, header: str, tolerance: int = 300) -> bool:
-    secret = get_settings().stripe_webhook_secret
+def verify_stripe_signature(body: bytes, header: str, tolerance: int = 300, secret: str | None = None) -> bool:
+    secret = get_settings().stripe_webhook_secret if secret is None else secret
     if not secret or not header:
         return False
     parts = dict(p.split("=", 1) for p in header.split(",") if "=" in p)

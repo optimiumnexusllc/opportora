@@ -1,19 +1,45 @@
-{% extends "base.html" %}
+{% extends "layout_public.html" %}
+{% from "_macros.html" import csrf_field with context %}
+{% block title %}{{ t('signup_title') }} — {{ brand.name }}{% endblock %}
 {% block content %}
-<div class="narrow card">
-<h2>{{ t('signup_title') }}</h2>
-{% if error %}<div class="alert err">{{ error }}</div>{% endif %}
-<form method="post" action="/inscription">
-  <input type="hidden" name="csrf_token" value="{{ csrf }}">
-  <input type="hidden" name="language" value="{{ lang }}">
-  <div class="row"><label>{{ t('company_name') }}</label><input name="company_name" required></div>
-  <div class="row"><label>{{ t('hq_country') }}</label><select name="country" required>{% with selected='' %}{% include "_country_select.html" %}{% endwith %}</select></div>
-  <div class="row"><label>{{ t('your_sectors') }}</label><div class="checks">
-    {% for code in SECTOR_CODES %}<label><input type="checkbox" name="sectors" value="{{ code }}"> {{ sector_label(code, lang) }}</label>{% endfor %}</div></div>
-  <div class="row"><label>{{ t('keywords_hint') }}</label><input name="keywords" placeholder="{{ t('keywords_ph') }}"></div>
-  <div class="row"><label>{{ t('your_name') }}</label><input name="full_name"></div>
-  <div class="row"><label>{{ t('email') }}</label><input type="email" name="email" required></div>
-  <div class="row"><label>{{ t('password8') }}</label><input type="password" name="password" minlength="10" maxlength="256" autocomplete="new-password" required></div>
-  <button class="btn gold">{{ t('start_trial') }}</button>
-</form></div>
+{% set f = form or {} %}
+<div class="signup">
+  <div class="auth">
+    <h1>{{ t('signup_title') }}</h1>
+    {% if not brand.cfg.features.signup_open %}
+      <div class="notice warn"><p>{{ t('signup_closed') }}</p></div>
+    {% else %}
+    {% if error %}<div class="notice error" role="alert"><p>{{ t('err_' ~ error) if error in ('terms_required', 'email_invalid') else error }}</p></div>{% endif %}
+    <form method="post" action="/inscription" novalidate>
+      {{ csrf_field() }}
+      <input type="hidden" name="language" value="{{ lang }}">
+      <fieldset>
+        <legend>{{ t('your_company') }}</legend>
+        <div class="field"><label for="company_name">{{ t('company_name') }}</label><input id="company_name" name="company_name" value="{{ f.company_name or '' }}" autocomplete="organization" required></div>
+        <div class="field"><label for="country">{{ t('hq_country') }}</label><select id="country" name="country" required>{% with selected=f.country or '' %}{% include "_country_select.html" %}{% endwith %}</select></div>
+        <div class="field"><span class="label" id="sectors-l">{{ t('your_sectors') }}</span>
+          <div class="checks" role="group" aria-labelledby="sectors-l">{% for code in SECTOR_CODES %}<label class="check"><input type="checkbox" name="sectors" value="{{ code }}" {% if code in (f.sectors or brand.cfg.coverage.default_sectors) %}checked{% endif %}> {{ sector_label(code, lang) }}</label>{% endfor %}</div></div>
+        <div class="field"><label for="keywords">{{ t('keywords_hint') }}<span class="hint">{{ t('keywords_help') }}</span></label><input id="keywords" name="keywords" value="{{ f.keywords or '' }}" placeholder="{{ t('keywords_ph') }}"></div>
+      </fieldset>
+      <fieldset>
+        <legend>{{ t('your_access') }}</legend>
+        <div class="field"><label for="full_name">{{ t('your_name') }}</label><input id="full_name" name="full_name" value="{{ f.full_name or '' }}" autocomplete="name"></div>
+        <div class="field"><label for="email">{{ t('email_pro') }}</label><input id="email" type="email" name="email" value="{{ f.email or '' }}" autocomplete="email" required></div>
+        <div class="field"><label for="password">{{ t('password') }}<span class="hint">{{ t('password_rule', n=settings.password_min_length) }}</span></label><input id="password" type="password" name="password" minlength="{{ settings.password_min_length }}" maxlength="256" autocomplete="new-password" required></div>
+        <label class="check"><input type="checkbox" name="accept_terms" value="1" required> <span>{{ t('accept_terms_1') }} <a href="/cgu" target="_blank">{{ t('terms') }}</a> {{ t('and') }} <a href="/confidentialite" target="_blank">{{ t('privacy')|lower }}</a>.</span></label>
+      </fieldset>
+      <button class="btn wide" type="submit">{{ t('start_trial') }}</button>
+    </form>
+    {% endif %}
+    <p class="alt">{{ t('have_account') }} <a href="/connexion">{{ t('nav_login') }}</a></p>
+  </div>
+  <aside>
+    <h2 style="font-size:19px">{{ t('signup_side_t') }}</h2>
+    <ul>
+      <li>{{ t('signup_side1') }}</li>
+      <li>{{ t('signup_side2') }}</li>
+      {% if brand.cfg.pricing.trial_days %}<li>{{ t('signup_side3', days=brand.cfg.pricing.trial_days) }}</li>{% endif %}
+    </ul>
+  </aside>
+</div>
 {% endblock %}

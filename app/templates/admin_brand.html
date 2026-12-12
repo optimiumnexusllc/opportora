@@ -1,0 +1,259 @@
+{% extends "layout_app.html" %}{% from "_macros.html" import csrf_field, errors_box with context %}
+{% block title %}{{ b.name }} — Marques{% endblock %}
+
+{% macro field(f, prefix='') -%}
+{% set id = 'f-' ~ f.name %}
+{% if f.kind == 'bool' %}
+  <div class="field"><label class="check"><input type="checkbox" name="{{ f.name }}" {% if f.value %}checked{% endif %}> <span><strong>{{ f.label }}</strong>{% if f.help %}<span class="hint">{{ f.help }}</span>{% endif %}</span></label></div>
+{% elif f.kind == 'txt' %}
+  <div class="field"><span class="label">{{ f.label }}{% if f.help %}<span class="hint">{{ f.help }}</span>{% endif %}</span>
+    <div class="field-row">
+    {% for l, lname in [('fr', 'Français'), ('en', 'English')] %}
+      <div><label class="small muted" for="{{ id }}-{{ l }}" style="font-weight:500">{{ lname }}</label>
+      {% if f.long %}<textarea id="{{ id }}-{{ l }}" name="{{ f.name }}__{{ l }}" rows="3" maxlength="2000" lang="{{ l }}">{{ f.value[l] }}</textarea>
+      {% else %}<input id="{{ id }}-{{ l }}" name="{{ f.name }}__{{ l }}" value="{{ f.value[l] }}" maxlength="300" lang="{{ l }}">{% endif %}</div>
+    {% endfor %}
+    </div></div>
+{% elif f.kind == 'color' %}
+  <div class="field"><label for="{{ id }}">{{ f.label }}{% if f.help %}<span class="hint">{{ f.help }}</span>{% endif %}</label>
+    <div class="color-field"><input type="color" value="{{ f.value }}" data-color-for="{{ id }}" aria-label="{{ f.label }} (sélecteur)"><input id="{{ id }}" name="{{ f.name }}" value="{{ f.value }}" pattern="#[0-9a-fA-F]{6}" data-theme-var="{{ f.name }}" maxlength="7"></div></div>
+{% elif f.kind == 'choice' %}
+  <div class="field"><label for="{{ id }}">{{ f.label }}{% if f.help %}<span class="hint">{{ f.help }}</span>{% endif %}</label>
+    <select id="{{ id }}" name="{{ f.name }}" data-theme-var="{{ f.name }}">{% for c in f.choices %}<option value="{{ c }}" {% if c == f.value %}selected{% endif %}>{{ FONTS[c][0] if c in FONTS else choice_labels.get(c, c) }}</option>{% endfor %}</select></div>
+{% elif f.kind == 'multi' %}
+  <div class="field"><span class="label">{{ f.label }}</span><div class="checks">{% for c in f.choices %}<label class="check"><input type="checkbox" name="{{ f.name }}" value="{{ c }}" {% if c in f.value %}checked{% endif %}> {{ choice_labels.get(c, c) }}</label>{% endfor %}</div></div>
+{% elif f.kind in ('int', 'float') %}
+  <div class="field"><label for="{{ id }}">{{ f.label }}{% if f.help %}<span class="hint">{{ f.help }}</span>{% endif %}</label>
+    <input id="{{ id }}" type="number" name="{{ f.name }}" value="{{ f.value }}" {% if f.min is not none %}min="{{ f.min }}"{% endif %} {% if f.max is not none %}max="{{ f.max }}"{% endif %} step="{{ '1' if f.kind == 'int' else '0.1' }}" data-theme-var="{{ f.name }}" style="max-width:160px"></div>
+{% elif f.kind == 'list' %}
+  <div class="field"><label for="{{ id }}">{{ f.label }}<span class="hint">Valeurs séparées par des virgules.</span></label><input id="{{ id }}" name="{{ f.name }}" value="{{ f.value|join(', ') }}"></div>
+{% else %}
+  <div class="field"><label for="{{ id }}">{{ f.label }}{% if f.help %}<span class="hint">{{ f.help }}</span>{% endif %}</label><input id="{{ id }}" name="{{ f.name }}" value="{{ f.value }}" maxlength="500" data-theme-var="{{ f.name }}"></div>
+{% endif %}
+{%- endmacro %}
+
+{% block content %}
+{% if user.is_admin %}<a class="crumb" href="/admin/marques">← Marques</a>{% endif %}
+<header class="page-head">
+  <div><h1>{{ b.name }}</h1>
+    <p>{% if b.status == 'active' %}<span class="tag">active</span>{% else %}<span class="tag red">suspendue</span>{% endif %}
+      {{ b.slug }} — version {{ b.version }} — modifiée le <span class="num">{{ b.updated_at.strftime('%d/%m/%Y %H:%M') }}</span></p></div>
+  <div class="actions">
+    <a class="btn secondary small" href="/?apercu={{ b.slug }}" target="_blank" rel="noopener">Voir le site</a>
+    <a class="btn secondary small" href="/app?apercu={{ b.slug }}" target="_blank" rel="noopener">Voir l’espace client</a>
+  </div>
+</header>
+
+<nav class="brand-tabs" aria-label="Réglages de la marque">
+  {% for key, tb in tabs.items() %}<a href="?tab={{ key }}" {% if key == tab %}aria-current="page"{% endif %}>{{ tb[0] }}</a>{% endfor %}
+</nav>
+
+{% if saved %}<div class="notice" role="status"><p>Enregistré. Les visiteurs voient la nouvelle version immédiatement.</p></div>{% endif %}
+{% if message %}<div class="notice error" role="alert"><p>{{ message }}</p></div>{% endif %}
+{% if errors and not message %}{{ errors_box(errors) }}{% endif %}
+
+<div class="brand-editor">
+<div>
+{# -------------------------------------------------------------------------------- Identité #}
+{% if tab == 'identite' %}
+  <div class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr))">
+    <div><span>Entreprises</span><b>{{ stats.companies }}</b></div>
+    <div><span>Abonnés payants</span><b>{{ stats.active }}</b></div>
+    <div><span>Essais</span><b>{{ stats.trials }}</b></div>
+    <div><span>Encaissé 30 j (USD)</span><b>{{ "{:,}".format(stats.revenue_30d_usd).replace(",", " ") }}</b></div>
+    {% if user.is_admin %}<div><span>Commission 30 j (USD)</span><b>{{ "{:,}".format(stats.commission_30d_usd).replace(",", " ") }}</b></div>{% endif %}
+  </div>
+  <form method="post" action="/admin/marques/{{ b.slug }}/identite" class="panel" style="margin-bottom:24px">{{ csrf_field() }}
+    <div class="field-row">
+      <div class="field"><label for="bname">Nom de la marque<span class="hint">Affiché partout : en-tête, e-mails, onglet du navigateur, application.</span></label><input id="bname" name="name" value="{{ b.name }}" maxlength="80" required data-preview-name></div>
+      {% if user.is_admin %}<div class="field"><label for="bstatus">État</label><select id="bstatus" name="status"><option value="active" {% if b.status == 'active' %}selected{% endif %}>Active</option><option value="suspended" {% if b.status == 'suspended' %}selected{% endif %} {% if b.is_default %}disabled{% endif %}>Suspendue (domaines désactivés)</option></select></div>{% endif %}
+    </div>
+    <button class="btn">Enregistrer</button>
+  </form>
+  <h2 style="font-size:18px">Images</h2>
+  <p class="muted small">PNG, JPEG ou WebP, 2 Mo au plus. Les images sont ré-encodées : métadonnées et contenus cachés sont supprimés. Sans logo, le nom s’affiche en texte avec la couleur de distinction.</p>
+  <div class="asset-grid">
+  {% for kind, label, help in [('logo', 'Logo', 'Fond clair. 640 × 200 px au plus.'), ('logo_dark', 'Logo sur fond sombre', 'Pour l’en-tête couleur encre.'), ('favicon', 'Icône', 'Carrée, 256 × 256 px. Onglet et écran d’accueil.'), ('og', 'Image de partage', '1200 × 630 px. Aperçu sur WhatsApp, LinkedIn…')] %}
+    <div class="asset">
+      <div class="thumb {{ 'dark' if kind == 'logo_dark' }}">{% if kind in bv.assets %}<img src="{{ bv.asset_url(kind) }}" alt="{{ label }} actuel">{% else %}<span class="muted small">Aucune image</span>{% endif %}</div>
+      <h3 style="font-size:15px;margin-bottom:2px">{{ label }}</h3><p class="muted small">{{ help }}</p>
+      <form method="post" action="/admin/marques/{{ b.slug }}/images/{{ kind }}" enctype="multipart/form-data">{{ csrf_field() }}
+        <label class="sr-only" for="file-{{ kind }}">Fichier pour {{ label }}</label>
+        <input id="file-{{ kind }}" type="file" name="file" accept="image/png,image/jpeg,image/webp" required>
+        <div class="actions" style="margin-top:8px"><button class="btn small">Envoyer</button></div>
+      </form>
+      {% if kind in bv.assets %}<form method="post" action="/admin/marques/{{ b.slug }}/images/{{ kind }}/supprimer" style="margin-top:6px">{{ csrf_field() }}<button class="btn quiet small">Retirer</button></form>{% endif %}
+    </div>
+  {% endfor %}
+  </div>
+  {% if show_companies %}
+  <h2 style="font-size:18px;margin-top:32px">Entreprises clientes</h2>
+  <div class="table-wrap"><table><thead><tr><th>Entreprise</th><th>Pays</th><th>Formule</th><th>Échéance</th></tr></thead><tbody>
+  {% for c in companies %}<tr><td>{% if user.is_admin %}<a href="/admin/entreprises/{{ c.id }}">{{ c.name }}</a>{% else %}{{ c.name }}{% endif %}<br><span class="muted small">{{ c.notify_email }}</span></td><td>{{ country_name(c.country, lang) }}</td>
+  <td>{{ c.subscription.plan if c.subscription else '—' }}{% if c.subscription and c.subscription.status == 'trial' %} <span class="tag plain">essai</span>{% endif %}</td><td class="num">{{ c.subscription.current_period_end.strftime('%d/%m/%Y') if c.subscription else '' }}</td></tr>
+  {% else %}<tr><td colspan="4" class="muted">Aucune entreprise pour l’instant.</td></tr>{% endfor %}</tbody></table></div>
+  {% else %}<p style="margin-top:24px"><a href="/admin/marques/{{ b.slug }}/entreprises">Voir les entreprises clientes de la marque</a></p>{% endif %}
+
+{# ------------------------------------------------------------------- sections génériques #}
+{% elif section_key %}
+  {% if tab == 'theme' and warnings %}<div class="notice warn"><p><strong>Lisibilité</strong></p><ul>{% for w in warnings %}<li>{{ w }}</li>{% endfor %}</ul></div>{% endif %}
+  {% if tab == 'emails' %}<div class="notice"><p>Pour envoyer depuis le domaine de la marque, autorisez le serveur d’envoi de la plateforme dans ses enregistrements SPF et DKIM. Sans cela, laissez l’adresse vide : les e-mails partent de l’adresse de la plateforme, au nom de la marque.</p></div>{% endif %}
+  <form method="post" action="/admin/marques/{{ b.slug }}/section/{{ tab }}" class="panel" {% if tab == 'theme' %}data-theme-form{% endif %}>{{ csrf_field() }}
+    {% set colors = fields|selectattr('kind', 'equalto', 'color')|list %}
+    {% if colors %}<div class="colors">{% for f in colors %}{{ field(f) }}{% endfor %}</div>{% endif %}
+    {% for f in fields if f.kind != 'color' %}{{ field(f) }}{% endfor %}
+    <div class="form-foot"><button class="btn">Enregistrer</button></div>
+  </form>
+  <form method="post" action="/admin/marques/{{ b.slug }}/reinitialiser/{{ tab }}" style="margin-top:12px" data-confirm="Remettre cette section à ses valeurs d’origine ?">{{ csrf_field() }}<button class="btn quiet small">Rétablir les valeurs d’origine</button></form>
+
+{# --------------------------------------------------------------------------------- Domaines #}
+{% elif tab == 'domaines' %}
+  <div class="panel" style="margin-bottom:24px">
+    <h2 style="font-size:18px">Brancher un domaine en trois étapes</h2>
+    <ol class="small" style="padding-left:20px">
+      <li>Ajoutez le domaine ci-dessous, par exemple <code>appels.votre-societe.com</code>.</li>
+      <li>Chez votre hébergeur de noms de domaine, créez l’enregistrement <strong>CNAME</strong> du domaine vers <code>{{ platform_host }}</code> et l’enregistrement <strong>TXT</strong> indiqué.</li>
+      <li>Cliquez sur « Vérifier ». Le certificat HTTPS est émis automatiquement à la première visite.</li>
+    </ol>
+    <form method="post" action="/admin/marques/{{ b.slug }}/domaines" class="filters" style="flex-wrap:wrap">{{ csrf_field() }}
+      <label class="sr-only" for="domain">Nom de domaine</label><input id="domain" name="domain" placeholder="appels.votre-societe.com" required style="max-width:340px">
+      <button class="btn">Ajouter</button></form>
+  </div>
+  {% for d in domains %}
+  <section class="doc">
+    <div class="brand-row" style="justify-content:space-between;flex-wrap:wrap">
+      <h3 style="margin:0">{{ d.domain }}</h3>
+      {% if d.verified_at %}<span class="tag">vérifié le {{ d.verified_at.strftime('%d/%m/%Y') }}</span>{% else %}<span class="tag gold">en attente de vérification</span>{% endif %}
+    </div>
+    <div class="dns" style="margin:12px 0">
+      <span class="muted">Type</span><code>CNAME</code><span class="muted">Nom</span><code>{{ d.domain }}</code><span class="muted">Valeur</span><code>{{ platform_host }}</code>
+    </div>
+    <div class="dns" style="margin:12px 0">
+      <span class="muted">Type</span><code>TXT</code><span class="muted">Nom</span><code>{{ txt_name(d.domain) }}</code><span class="muted">Valeur</span><code>{{ txt_value(d) }}</code>
+    </div>
+    {% if d.last_error and not d.verified_at %}<p class="small" style="color:var(--danger)">Dernier contrôle{% if d.last_check_at %} le {{ d.last_check_at.strftime('%d/%m %H:%M') }}{% endif %} : {{ d.last_error }}. La propagation DNS peut prendre jusqu’à quelques heures.</p>{% endif %}
+    <div class="actions">
+      <form method="post" action="/admin/marques/{{ b.slug }}/domaines/{{ d.id }}/verifier">{{ csrf_field() }}<button class="btn small {{ 'secondary' if d.verified_at }}">{{ 'Contrôler à nouveau' if d.verified_at else 'Vérifier' }}</button></form>
+      {% if d.verified_at %}<a class="btn secondary small" href="https://{{ d.domain }}" target="_blank" rel="noopener">Ouvrir</a>{% endif %}
+      <form method="post" action="/admin/marques/{{ b.slug }}/domaines/{{ d.id }}/supprimer" data-confirm="Retirer {{ d.domain }} ? Le site cessera d’y répondre.">{{ csrf_field() }}<button class="btn quiet small">Retirer</button></form>
+    </div>
+  </section>
+  {% else %}<div class="empty"><h2>Aucun domaine</h2><p>{% if b.is_default %}La marque par défaut répond sur {{ platform_host }}. {% endif %}Ajoutez un domaine pour que les clients de la marque ne voient jamais l’adresse de la plateforme.</p></div>{% endfor %}
+
+{# ------------------------------------------------------------------------------ Couverture #}
+{% elif tab == 'couverture' %}
+  <form method="post" action="/admin/marques/{{ b.slug }}/couverture" class="panel">{{ csrf_field() }}
+    <fieldset><legend>Pays proposés</legend>
+      <p class="muted small">Aucun pays coché : les 54 pays d’Afrique sont proposés. Sinon, seuls les pays cochés apparaissent dans le profil des clients et sur la page d’accueil.</p>
+      {% for rcode, rname in REGIONS.items() %}{% set sel = cfg.coverage.allowed_countries %}
+      <details class="region"><summary>{{ rname }}</summary><div class="checks">
+        {% for c in countries.values()|sort(attribute='fr') if c.region == rcode %}<label class="check"><input type="checkbox" name="allowed_countries" value="{{ c.code }}" {% if c.code in sel %}checked{% endif %}> {{ c.fr }}</label>{% endfor %}
+      </div></details>{% endfor %}
+    </fieldset>
+    <fieldset><legend>Pays pré-sélectionnés à l’inscription</legend>
+      <p class="muted small">Sans choix, le pays du siège du client est pré-sélectionné.</p>
+      {% for rcode, rname in REGIONS.items() %}<details class="region"><summary>{{ rname }}</summary><div class="checks">
+        {% for c in countries.values()|sort(attribute='fr') if c.region == rcode %}<label class="check"><input type="checkbox" name="default_countries" value="{{ c.code }}" {% if c.code in cfg.coverage.default_countries %}checked{% endif %}> {{ c.fr }}</label>{% endfor %}
+      </div></details>{% endfor %}
+    </fieldset>
+    <fieldset><legend>Secteurs pré-sélectionnés</legend>
+      <div class="checks">{% for code in sectors %}<label class="check"><input type="checkbox" name="default_sectors" value="{{ code }}" {% if code in cfg.coverage.default_sectors %}checked{% endif %}> {{ sector_label(code, 'fr') }}</label>{% endfor %}</div>
+    </fieldset>
+    <div class="form-foot"><button class="btn">Enregistrer</button></div>
+  </form>
+
+{# ---------------------------------------------------------------------------------- Tarifs #}
+{% elif tab == 'tarifs' %}
+  <form method="post" action="/admin/marques/{{ b.slug }}/tarifs">{{ csrf_field() }}
+    <p class="muted small">Laissez un prix vide pour garder le tarif de la plateforme (indiqué en gris). Les autres monnaies africaines sont calculées depuis le prix en USD.</p>
+    <div class="table-wrap" style="margin-bottom:24px"><table>
+      <thead><tr><th>Proposée</th><th>Formule</th><th>Nom (FR / EN)</th><th class="num">FCFA</th><th class="num">USD</th><th class="num">EUR</th></tr></thead><tbody>
+      {% for row in plans %}<tr>
+        <td><label class="check"><input type="checkbox" name="{{ row.code }}__enabled" {% if row.o.enabled %}checked{% endif %}><span class="sr-only">Proposer {{ row.default.name }}</span></label></td>
+        <td><strong>{{ row.default.name }}</strong></td>
+        <td><input name="{{ row.code }}__name_fr" value="{{ row.o.name.fr }}" placeholder="{{ row.default.name }}" maxlength="40" aria-label="Nom en français"><input name="{{ row.code }}__name_en" value="{{ row.o.name.en }}" placeholder="{{ row.default.name }}" maxlength="40" aria-label="Nom en anglais" style="margin-top:6px"></td>
+        {% for k, d in [('fcfa', row.default.price_fcfa), ('usd', row.default.price_usd), ('eur', row.default.price_eur)] %}
+        <td><input name="{{ row.code }}__{{ k }}" value="{{ row.o['price_' ~ k] if row.o['price_' ~ k] is not none else '' }}" placeholder="{{ d }}" inputmode="numeric" class="num" style="text-align:right;min-width:90px" aria-label="Prix {{ k|upper }} de {{ row.default.name }}"></td>{% endfor %}
+      </tr>{% endfor %}
+      </tbody></table></div>
+    <div class="panel">
+      <div class="field-row">
+        <div class="field"><label for="trial_days">Durée de l’essai gratuit (jours)<span class="hint">0 : pas d’essai.</span></label><input id="trial_days" type="number" min="0" max="90" name="trial_days" value="{{ cfg.pricing.trial_days }}"></div>
+        <div class="field"><label for="trial_plan">Formule pendant l’essai</label><select id="trial_plan" name="trial_plan">{% for row in plans %}<option value="{{ row.code }}" {% if row.code == cfg.pricing.trial_plan %}selected{% endif %}>{{ row.default.name }}</option>{% endfor %}</select></div>
+      </div>
+      <button class="btn">Enregistrer les tarifs</button>
+    </div>
+  </form>
+
+{# ------------------------------------------------------------------------------- Paiements #}
+{% elif tab == 'paiements' %}
+  <form method="post" action="/admin/marques/{{ b.slug }}/paiements" class="panel" autocomplete="off">{{ csrf_field() }}
+    <fieldset><legend>Qui encaisse ?</legend>
+      <label class="check" style="margin-bottom:10px"><input type="radio" name="mode" value="platform" {% if cfg.payments.mode == 'platform' %}checked{% endif %}> <span><strong>La plateforme</strong><span class="hint">CinetPay, Paystack et Stripe de la plateforme. Le reversement se fait selon le contrat de marque.</span></span></label>
+      <label class="check"><input type="radio" name="mode" value="own_stripe" {% if cfg.payments.mode == 'own_stripe' %}checked{% endif %}> <span><strong>Le compte Stripe de la marque</strong><span class="hint">Carte bancaire en FCFA, USD ou EUR, encaissée directement par la marque.</span></span></label>
+    </fieldset>
+    <fieldset><legend>Clés Stripe de la marque</legend>
+      <p class="muted small">Chiffrées dès réception, jamais réaffichées. Laissez vide pour conserver la clé enregistrée.</p>
+      <div class="field"><label for="sk">Clé secrète {% if has_stripe_key %}<span class="tag">enregistrée</span>{% endif %}<span class="hint">sk_live_… ou clé restreinte rk_live_…</span></label><input id="sk" type="password" name="stripe_secret" autocomplete="new-password" spellcheck="false"></div>
+      <div class="field"><label for="wh">Secret de signature du webhook {% if has_stripe_webhook %}<span class="tag">enregistré</span>{% endif %}<span class="hint">whsec_…</span></label><input id="wh" type="password" name="stripe_webhook_secret" autocomplete="new-password" spellcheck="false"></div>
+      <div class="dns"><span class="muted">Webhook à créer dans Stripe</span><code>{{ settings.base_url }}/api/billing/stripe/webhook/{{ b.slug }}</code><span class="muted">Événement</span><code>checkout.session.completed</code></div>
+      {% if has_stripe_key or has_stripe_webhook %}<label class="check" style="margin-top:12px"><input type="checkbox" name="clear_keys"> <span>Effacer les clés et revenir à l’encaissement par la plateforme</span></label>{% endif %}
+    </fieldset>
+    {% if user.is_admin %}
+    <fieldset><legend>Commission de la plateforme</legend>
+      <div class="field"><label for="commission">Pourcentage des encaissements de la marque<span class="hint">Enregistré sur chaque paiement pour le relevé de reversement.</span></label><input id="commission" name="commission_pct" value="{{ '%g'|format(cfg.payments.commission_pct) }}" inputmode="decimal" style="max-width:120px"></div>
+    </fieldset>
+    {% else %}<p class="small muted">Commission de la plateforme : {{ '%g'|format(cfg.payments.commission_pct) }} %.</p>{% endif %}
+    <div class="form-foot"><button class="btn">Enregistrer</button></div>
+  </form>
+
+{# ---------------------------------------------------------------------------------- Équipe #}
+{% elif tab == 'equipe' %}
+  <div class="panel" style="margin-bottom:24px">
+    <p class="small">Un administrateur de marque règle l’apparence, les textes, les domaines, les tarifs et les paiements de cette marque, et voit ses entreprises clientes. Il n’a accès à rien d’autre. La double authentification lui est demandée en production.</p>
+    <form method="post" action="/admin/marques/{{ b.slug }}/equipe" class="filters" style="flex-wrap:wrap">{{ csrf_field() }}
+      <label class="sr-only" for="adm">E-mail d’un compte existant</label><input id="adm" type="email" name="email" placeholder="e-mail d’un compte existant" required style="max-width:320px"><button class="btn">Ajouter</button></form>
+  </div>
+  <div class="table-wrap"><table><thead><tr><th>Administrateur</th><th>2FA</th><th>Dernière connexion</th><th></th></tr></thead><tbody>
+  {% for a in admins %}<tr><td>{{ a.email }}</td><td>{{ 'oui' if a.totp_enabled else 'non' }}</td><td class="num">{{ a.last_login_at.strftime('%d/%m/%Y') if a.last_login_at else '—' }}</td>
+  <td>{% if a.id != user.id %}<form method="post" action="/admin/marques/{{ b.slug }}/equipe/{{ a.id }}/retirer">{{ csrf_field() }}<button class="btn quiet small">Retirer</button></form>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="4" class="muted">Aucun administrateur de marque.</td></tr>{% endfor %}</tbody></table></div>
+
+{# ---------------------------------------------------------------------------------- Avancé #}
+{% elif tab == 'avance' %}
+  <div class="panel" style="margin-bottom:24px">
+    <h2 style="font-size:18px">Exporter</h2>
+    <p class="small muted">Fichier JSON de toute la configuration, sans les clés de paiement. Utile pour sauvegarder, comparer des versions ou dupliquer une marque.</p>
+    <a class="btn secondary" href="/admin/marques/{{ b.slug }}/export.json">Télécharger la configuration</a>
+  </div>
+  <div class="panel">
+    <h2 style="font-size:18px">Importer</h2>
+    <p class="small muted">Remplace toute la configuration par celle du fichier, après validation. Les clés de paiement actuelles sont conservées.</p>
+    <form method="post" action="/admin/marques/{{ b.slug }}/import" enctype="multipart/form-data" data-confirm="Remplacer toute la configuration de {{ b.name }} ?">{{ csrf_field() }}
+      <label class="sr-only" for="cfgfile">Fichier JSON</label><input id="cfgfile" type="file" name="file" accept="application/json,.json" required>
+      <div class="actions" style="margin-top:10px"><button class="btn">Importer</button></div></form>
+  </div>
+{% endif %}
+</div>
+
+{# ------------------------------------------------------------------------- Aperçu en direct #}
+<aside class="brand-preview" aria-label="Aperçu">
+  {% set th = cfg.theme %}
+  <p class="small muted" style="margin-bottom:6px">Aperçu{% if tab == 'theme' %} en direct{% endif %}</p>
+  <div class="mini-site" data-preview style="--pv-ink:{{ th.ink }};--pv-paper:{{ th.paper }};--pv-surface:{{ th.surface }};--pv-primary:{{ th.primary }};--pv-accent:{{ th.accent }};--pv-danger:{{ th.danger }};--pv-radius:{{ th.radius }}px;--pv-on-primary:{{ readable_on(th.primary) }};--pv-header:{{ {'light': th.surface, 'ink': th.ink, 'primary': th.primary}[th.header_style] }};--pv-header-fg:{{ readable_on({'light': th.surface, 'ink': th.ink, 'primary': th.primary}[th.header_style]) }};--pv-font:'{{ FONTS[th.font][0] }}',system-ui,sans-serif;--pv-heading:'{{ FONTS[th.font if th.heading_font == 'same' else th.heading_font][0] }}',system-ui,sans-serif">
+    <div class="mh">{% if 'logo' in bv.assets and th.header_style == 'light' %}<img src="{{ bv.asset_url('logo') }}" alt="" style="height:22px">{% elif 'logo_dark' in bv.assets and th.header_style != 'light' %}<img src="{{ bv.asset_url('logo_dark') }}" alt="" style="height:22px">{% else %}{% set p = bv.logo_parts %}<b data-preview-logo>{{ p[0] }}<span>{{ p[1] }}</span>{{ p[2] }}</b>{% endif %}<span style="font-size:12px">Connexion</span></div>
+    <div class="mb">
+      <div class="mt">{{ cfg.content.hero_title.fr|truncate(70) }}</div>
+      <div class="mdoc">
+        <span class="mtag">Ouvert aux étrangers</span>
+        <div style="font-weight:700;margin:6px 0 2px">Construction de 12 forages équipés</div>
+        <div style="opacity:.7">Niger — Ministère de l’Hydraulique</div>
+        <div style="margin-top:6px">Date limite : <span class="mdue">J-6</span></div>
+      </div>
+      <span class="mbtn">Essai gratuit</span>
+    </div>
+  </div>
+  {% if tab == 'theme' %}<p class="small muted" style="margin-top:8px">L’aperçu suit vos modifications. Enregistrez pour publier.</p>{% endif %}
+</aside>
+</div>
+{% endblock %}

@@ -1,0 +1,20 @@
+{% macro logo(brand, href='/') -%}
+<a class="logo" href="{{ href }}" aria-label="{{ brand.name }}">
+{%- if 'logo' in brand.assets -%}<img src="{{ brand.asset_url('logo') }}" alt="{{ brand.name }}">
+{%- else -%}{% set p = brand.logo_parts %}<span>{{ p[0] }}<span class="acc">{{ p[1] }}</span>{{ p[2] }}</span>{%- endif -%}
+</a>
+{%- endmacro %}
+
+{% macro csrf_field() -%}<input type="hidden" name="csrf_token" value="{{ csrf }}">{%- endmacro %}
+
+{% macro due(deadline, t, short=False) -%}
+{%- if deadline -%}{%- set d = days_left(deadline) -%}
+{%- if d < 0 -%}<span class="due past">{{ t('closed') }}</span>
+{%- elif d == 0 -%}<span class="due soon">{{ t('due_today') }}</span>
+{%- else -%}<span class="due {{ 'soon' if d <= 7 else '' }}">{{ t('days_short', n=d) }}</span>{%- endif -%}
+{%- else -%}<span class="muted">{{ t('to_check') }}</span>{%- endif -%}
+{%- endmacro %}
+
+{% macro errors_box(errors) -%}
+{% if errors %}<div class="notice error" role="alert"><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+{%- endmacro %}

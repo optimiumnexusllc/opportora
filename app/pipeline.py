@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -117,6 +117,75 @@ def match_and_deliver(db: Session, tenders: list[Tender], send: bool = True) -> 
     return stats
 
 
+def backfill_company(db: Session, company: Company, days: int = 60, limit: int = 300) -> int:
+    """Rattrapage : propose à une entreprise les marchés déjà collectés et encore ouverts (inscription,
+    changement de profil). Sans envoi d'alerte : ils apparaissent dans son espace."""
+    if company.suspended:
+        return 0
+    now = datetime.now(UTC)
+    known = set(db.scalars(select(Match.tender_id).where(Match.company_id == company.id)))
+    recent = db.scalars(select(Tender).where(Tender.collected_at >= now - timedelta(days=days))
+                        .order_by(Tender.id.desc()).limit(2000))
+    added = 0
+    for t in recent:
+        if t.id in known:
+            continue
+        if t.deadline is not None and t.deadline.replace(tzinfo=t.deadline.tzinfo or UTC) < now:
+            continue
+        ok, sc, reasons = is_match(company, t)
+        if ok:
+            db.add(Match(company_id=company.id, tender_id=t.id, score=sc, reasons=reasons, tender=t,
+                         delivered_at=now))
+            added += 1
+            if added >= limit:
+                break
+    db.commit()
+    return added
+
+
+def send_reminders(db: Session, deadline_days: int = 3, trial_days: int = 3) -> dict:
+    """Rappels quotidiens : dates limites des appels d'offres suivis (J-3) et fin d'essai gratuit (J-3)."""
+    from .models import Subscription
+    from .notify import deliver_deadline_reminder, send_trial_reminder
+
+    now = datetime.now(UTC)
+    stats = {"deadline_reminders": 0, "trial_reminders": 0}
+    due = db.scalars(select(Match).join(Tender).where(
+        Match.status.in_(("saved", "new")), Match.reminded_at.is_(None), Tender.deadline.is_not(None),
+        Tender.deadline > now, Tender.deadline <= now + timedelta(days=deadline_days)))
+    by_company: dict[int, list[Match]] = {}
+    for m in due:
+        if m.status == "saved" or m.score >= 70:  # suivis, ou très pertinents jamais ouverts
+            by_company.setdefault(m.company_id, []).append(m)
+    for company_id, matches in by_company.items():
+        company = db.get(Company, company_id)
+        if company is None or company.suspended or not is_active(company):
+            continue
+        try:
+            deliver_deadline_reminder(company, sorted(matches, key=lambda m: m.tender.deadline))
+            stats["deadline_reminders"] += 1
+        except Exception:  # noqa: BLE001
+            log.exception("rappel de date limite pour %s", company.name)
+        for m in matches:
+            m.reminded_at = now
+    trials = db.scalars(select(Subscription).where(
+        Subscription.status == "trial", Subscription.reminder_sent_at.is_(None),
+        Subscription.current_period_end > now, Subscription.current_period_end <= now + timedelta(days=trial_days)))
+    for sub in trials:
+        company = sub.company
+        if company is None or company.suspended:
+            continue
+        end = sub.current_period_end.replace(tzinfo=sub.current_period_end.tzinfo or UTC)
+        try:
+            send_trial_reminder(company, max(1, (end - now).days))
+            stats["trial_reminders"] += 1
+        except Exception:  # noqa: BLE001
+            log.exception("rappel de fin d'essai pour %s", company.name)
+        sub.reminder_sent_at = now
+    db.commit()
+    return stats
+
+
 async def run_daily(source_ids: list[str] | None = None, send: bool = True) -> dict:
     s = get_settings()
     sources = [x for x in load_sources() if not source_ids or x.id in source_ids]
@@ -128,6 +197,8 @@ async def run_daily(source_ids: list[str] | None = None, send: bool = True) -> d
         new = await store_and_analyze(db, raws)
         stats = {"sources": len(sources), "collected": len(raws), "new": len(new)}
         stats |= match_and_deliver(db, new, send=send)
+        if send:
+            stats |= send_reminders(db)
         run.stats, run.errors, run.finished_at = stats, errors, datetime.now(UTC)
         db.commit()
         log.info("veille terminée %s (%d erreurs)", stats, len(errors))

@@ -1,50 +1,70 @@
-{% extends "base.html" %}
+{% extends "layout_app.html" %}
+{% from "_macros.html" import csrf_field with context %}
+{% block title %}{{ t('nav_security') }} — {{ brand.name }}{% endblock %}
 {% block content %}
-<section><h2>{{ t('nav_security') }}</h2>
-{% if error == 'delete' %}<div class="alert err">{{ t('delete_error') }}</div>{% endif %}
-{% if error == 'code' %}<div class="alert err">{{ t('twofa_bad') }}</div>{% elif error == 'current' %}<div class="alert err">{{ t('bad_current') }}</div>{% elif error == 'weak' %}<div class="alert err">{{ t('weak_password') }}</div>{% endif %}
-<div class="card"><h3>{{ t('twofa_title') }}</h3>
-{% if user.totp_enabled %}
-  <p><span class="pill">{{ t('twofa_on') }}</span></p>
-  <form method="post" action="/app/securite/2fa">
-    <input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="action" value="disable">
-    <div class="row"><label>{{ t('twofa_code') }}</label><input name="code" inputmode="numeric" required></div>
-    <button class="btn ghost">{{ t('twofa_disable') }}</button>
-  </form>
-{% else %}
-  <p>{{ t('twofa_explain') }}</p>
-  <img src="{{ setup.qr }}" alt="QR code" width="200" height="200">
-  <p class="muted">{{ t('twofa_manual') }} <code>{{ setup.secret }}</code></p>
-  <form method="post" action="/app/securite/2fa">
-    <input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="action" value="enable">
-    <div class="row"><label>{{ t('twofa_code') }}</label><input name="code" inputmode="numeric" autocomplete="one-time-code" required></div>
-    <button class="btn">{{ t('twofa_enable') }}</button>
-  </form>
-{% endif %}</div>
-<div class="card" style="margin-top:18px"><h3>{{ t('change_password') }}</h3>
-  <form method="post" action="/app/securite/mot-de-passe">
-    <input type="hidden" name="csrf_token" value="{{ csrf }}">
-    <div class="grid g3">
-      <div class="row"><label>{{ t('current_password') }}</label><input type="password" name="current" autocomplete="current-password" required></div>
-      <div class="row"><label>{{ t('new_password') }}</label><input type="password" name="password" minlength="10" maxlength="256" autocomplete="new-password" required></div>
+<header class="page-head"><div><h1>{{ t('nav_security') }}</h1><p>{{ t('security_sub') }}</p></div></header>
+{% if error == 'delete' %}<div class="notice error" role="alert"><p>{{ t('delete_error') }}</p></div>
+{% elif error == 'code' %}<div class="notice error" role="alert"><p>{{ t('twofa_bad') }}</p></div>
+{% elif error == 'current' %}<div class="notice error" role="alert"><p>{{ t('bad_current') }}</p></div>
+{% elif error == 'weak' %}<div class="notice error" role="alert"><p>{{ t('weak_password') }}</p></div>
+{% elif error == 'admin2fa' %}<div class="notice warn" role="alert"><p>{{ t('admin_needs_2fa') }}</p></div>{% endif %}
+
+<section class="settings-section">
+  <header><h2>{{ t('twofa_title') }}</h2><p>{{ t('twofa_why') }}</p></header>
+  <div class="panel">
+  {% if user.totp_enabled %}
+    <p><span class="tag">{{ t('twofa_on') }}</span></p>
+    <form method="post" action="/app/securite/2fa">{{ csrf_field() }}<input type="hidden" name="action" value="disable">
+      <div class="field" style="max-width:260px"><label for="code-off">{{ t('twofa_code') }}</label><input id="code-off" name="code" inputmode="numeric" autocomplete="one-time-code" class="num" required></div>
+      <button class="btn secondary">{{ t('twofa_disable') }}</button>
+    </form>
+  {% else %}
+    <p>{{ t('twofa_explain') }}</p>
+    <div style="display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start">
+      <img src="{{ setup.qr }}" alt="{{ t('twofa_qr_alt') }}" width="180" height="180" style="border:1px solid var(--line);border-radius:4px;background:#fff">
+      <div style="flex:1;min-width:220px">
+        <p class="small muted">{{ t('twofa_manual') }}<br><code>{{ setup.secret }}</code></p>
+        <form method="post" action="/app/securite/2fa">{{ csrf_field() }}<input type="hidden" name="action" value="enable">
+          <div class="field" style="max-width:260px"><label for="code-on">{{ t('twofa_code') }}</label><input id="code-on" name="code" inputmode="numeric" autocomplete="one-time-code" class="num" required></div>
+          <button class="btn">{{ t('twofa_enable') }}</button>
+        </form>
+      </div>
     </div>
-    <button class="btn">{{ t('save') }}</button>
-  </form></div>
-<div class="card" style="margin-top:18px"><h3>{{ t('sessions') }}</h3>
-  <p class="muted">{{ t('sessions_explain') }}</p>
-  <form method="post" action="/app/securite/deconnexion-partout">
-    <input type="hidden" name="csrf_token" value="{{ csrf }}">
-    <button class="btn ghost">{{ t('logout_everywhere') }}</button>
-  </form></div>
-<div class="card" style="margin-top:18px;border-color:#e3b5aa"><h3>{{ t('delete_title') }}</h3>
-  <p class="muted">{{ t('delete_explain') }}</p>
-  <form method="post" action="/app/securite/supprimer-compte">
-    <input type="hidden" name="csrf_token" value="{{ csrf }}">
-    <div class="grid g3">
-      <div class="row"><label>{{ t('current_password') }}</label><input type="password" name="password" autocomplete="current-password" required></div>
-      <div class="row"><label>{{ t('delete_confirm') }}</label><input name="confirm" required placeholder="{{ 'SUPPRIMER' if lang == 'fr' else 'DELETE' }}"></div>
-    </div>
-    <button class="btn" style="background:var(--red)">{{ t('delete_btn') }}</button>
-  </form></div>
+  {% endif %}
+  </div>
+</section>
+
+<section class="settings-section">
+  <header><h2>{{ t('change_password') }}</h2><p>{{ t('change_password_help') }}</p></header>
+  <div class="panel">
+    <form method="post" action="/app/securite/mot-de-passe">{{ csrf_field() }}
+      <input type="text" name="username" value="{{ user.email }}" autocomplete="username" hidden>
+      <div class="field-row">
+        <div class="field"><label for="cur">{{ t('current_password') }}</label><input id="cur" type="password" name="current" autocomplete="current-password" required></div>
+        <div class="field"><label for="newp">{{ t('new_password') }}<span class="hint">{{ t('password_rule', n=settings.password_min_length) }}</span></label><input id="newp" type="password" name="password" minlength="{{ settings.password_min_length }}" maxlength="256" autocomplete="new-password" required></div>
+      </div>
+      <button class="btn secondary">{{ t('save_password') }}</button>
+    </form>
+  </div>
+</section>
+
+<section class="settings-section">
+  <header><h2>{{ t('sessions') }}</h2><p>{{ t('sessions_explain') }}</p></header>
+  <div class="panel">
+    <form method="post" action="/app/securite/deconnexion-partout">{{ csrf_field() }}<button class="btn secondary">{{ t('logout_everywhere') }}</button></form>
+  </div>
+</section>
+
+<section class="settings-section">
+  <header><h2>{{ t('delete_title') }}</h2><p>{{ t('delete_explain') }}</p></header>
+  <div class="panel danger-zone">
+    <form method="post" action="/app/securite/supprimer-compte">{{ csrf_field() }}
+      <div class="field-row">
+        <div class="field"><label for="delp">{{ t('current_password') }}</label><input id="delp" type="password" name="password" autocomplete="current-password" required></div>
+        <div class="field"><label for="delc">{{ t('delete_confirm') }}</label><input id="delc" name="confirm" required placeholder="{{ 'SUPPRIMER' if lang == 'fr' else 'DELETE' }}" autocomplete="off"></div>
+      </div>
+      <button class="btn danger">{{ t('delete_btn') }}</button>
+    </form>
+  </div>
 </section>
 {% endblock %}

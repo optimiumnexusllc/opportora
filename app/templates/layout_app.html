@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% from "_macros.html" import logo, csrf_field with context %}
+{% block body %}
+<div class="shell">
+  <aside class="side">
+    {{ logo(brand, '/app') }}
+    <nav aria-label="{{ t('nav_main') }}">
+      {% set here = request.url.path %}
+      {% for href, label in [('/app', t('nav_tenders')), ('/app/profil', t('nav_profile')), ('/app/partenaires', t('nav_partners')) if brand.cfg.features.partners else (None, None), ('/app/abonnement', t('nav_billing')), ('/app/securite', t('nav_security'))] if href %}
+        <a href="{{ href }}" {% if here == href or (href == '/app' and here.startswith('/app/ao')) %}aria-current="page"{% endif %}>{{ label }}</a>
+      {% endfor %}
+      {% if user and user.is_admin %}
+        <div class="group">{{ t('nav_admin') }}</div>
+        {% for href, label in [('/admin', 'Vue d’ensemble'), ('/admin/entreprises', 'Entreprises'), ('/admin/marques', 'Marques'), ('/admin/appels-offres', 'Appels d’offres'), ('/admin/sources', 'Sources et veille'), ('/admin/paiements', 'Paiements'), ('/admin/partenariats', 'Partenariats'), ('/admin/audit', 'Journal d’audit')] %}
+          <a href="{{ href }}" {% if here == href or (href != '/admin' and here.startswith(href)) %}aria-current="page"{% endif %}>{{ label }}</a>
+        {% endfor %}
+      {% elif user and user.brand_admin_id %}
+        <div class="group">{{ t('nav_admin') }}</div>
+        <a href="/admin/marques" {% if here.startswith('/admin/marques') %}aria-current="page"{% endif %}>{{ t('nav_my_brand') }}</a>
+      {% endif %}
+    </nav>
+    {% if user %}
+    <div class="who">
+      <strong>{{ user.company.name if user.company else user.email }}</strong>
+      <span class="muted small">{{ user.email }}</span>
+      <form method="post" action="/deconnexion">{{ csrf_field() }}<button class="btn quiet small" type="submit">{{ t('nav_logout') }}</button></form>
+    </div>
+    {% endif %}
+  </aside>
+  <main id="contenu" class="main">{% block content %}{% endblock %}</main>
+</div>
+{% endblock %}

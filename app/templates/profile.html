@@ -1,38 +1,63 @@
-{% extends "base.html" %}
+{% extends "layout_app.html" %}
+{% from "_macros.html" import csrf_field with context %}
+{% block title %}{{ t('nav_profile') }} — {{ brand.name }}{% endblock %}
 {% block content %}
-<section><h2>{{ t('nav_profile') }}</h2>
-{% if saved %}<div class="alert ok">{{ t('profile_saved') }}</div>{% endif %}
-{% if error %}<div class="alert err">{{ error }}</div>{% endif %}
-<form method="post" class="card">
-  <input type="hidden" name="csrf_token" value="{{ csrf }}">
-  <div class="row"><label>{{ t('sectors') }}</label><div class="checks">
-    {% for code in SECTOR_CODES %}<label><input type="checkbox" name="sectors" value="{{ code }}" {% if code in company.sectors %}checked{% endif %}> {{ sector_label(code, lang) }}</label>{% endfor %}</div></div>
-  <div class="row"><label>{{ t('countries_watched') }}</label>
-    {% for rcode, rname in REGIONS.items() %}<details {% if rcode in open_regions %}open{% endif %}><summary><strong>{{ rname }}</strong></summary><div class="checks">
-      {% for c in COUNTRIES.values()|sort(attribute='fr') if c.region == rcode %}<label><input type="checkbox" name="target_countries" value="{{ c.code }}" {% if c.code in company.target_countries %}checked{% endif %}> {{ c.fr if lang == 'fr' else c.en }}</label>{% endfor %}
-    </div></details>{% endfor %}</div>
-  <div class="row"><label>{{ t('keywords') }}</label><input name="keywords" value="{{ company.keywords|join(', ') }}"></div>
-  <div class="row"><label>{{ t('excluded') }}</label><input name="excluded_keywords" value="{{ company.excluded_keywords|join(', ') }}"></div>
-  <div class="grid g3">
-    <div class="row"><label>{{ t('min_amount') }} ({{ company.currency }})</label><input name="min_amount" value="{{ '%.0f'|format(company.min_amount) if company.min_amount else '' }}"></div>
-    <div class="row"><label>{{ t('max_amount') }} ({{ company.currency }})</label><input name="max_amount" value="{{ '%.0f'|format(company.max_amount) if company.max_amount else '' }}"></div>
-    <div class="row"><label>{{ t('language') }}</label><select name="language"><option value="fr" {% if company.language == 'fr' %}selected{% endif %}>Français</option><option value="en" {% if company.language == 'en' %}selected{% endif %}>English</option></select></div>
-  </div>
-  <div class="row"><label>{{ t('scope_label') }}</label><select name="scope">
-    <option value="africa" {% if company.scope != 'africa_world' %}selected{% endif %}>{{ t('scope_africa') }}</option>
-    <option value="africa_world" {% if company.scope == 'africa_world' %}selected{% endif %}>{{ t('scope_world') }}</option></select></div>
-  <h3>{{ t('partnership_section') }}</h3>
-  <div class="row checks"><label><input type="checkbox" name="open_to_partnership" value="1" {% if company.open_to_partnership %}checked{% endif %}> {{ t('partnership_optin') }}</label></div>
-  <div class="grid g3">
-    <div class="row" style="grid-column:span 2"><label>{{ t('partnership_offer_label') }}</label><textarea name="partnership_offer" rows="3" placeholder="{{ t('partnership_offer_ph') }}">{{ company.partnership_offer }}</textarea></div>
-    <div class="row"><label>{{ t('website') }}</label><input name="website" value="{{ company.website }}" placeholder="https://"></div>
-  </div>
-  <h3>{{ t('where_alerts') }}</h3>
-  <div class="grid g3">
-    <div class="row"><label>{{ t('email') }}</label><input name="notify_email" value="{{ company.notify_email }}"></div>
-    <div class="row"><label>WhatsApp (+225…, +234…)</label><input name="notify_whatsapp" value="{{ company.notify_whatsapp }}"></div>
-    <div class="row"><label>Telegram (chat id)</label><input name="notify_telegram_chat" value="{{ company.notify_telegram_chat }}"></div>
-  </div>
-  <button class="btn">{{ t('save') }}</button>
-</form></section>
+<header class="page-head"><div><h1>{{ t('nav_profile') }}</h1><p>{{ t('profile_sub') }}</p></div></header>
+{% if saved %}<div class="notice" role="status"><p>{{ t('profile_saved') }}{% if added %} {{ t('profile_added', n=added) }} <a href="/app">{{ t('see_them') }}</a>{% endif %}</p></div>{% endif %}
+{% if error %}<div class="notice error" role="alert"><p>{{ t('err_' ~ error) }} <a href="/app/abonnement">{{ t('choose_plan') }}</a></p></div>{% endif %}
+<form method="post">
+  {{ csrf_field() }}
+  <section class="settings-section">
+    <header><h2>{{ t('what_you_do') }}</h2><p>{{ t('what_you_do_help') }}</p></header>
+    <div class="panel">
+      <div class="field"><span class="label" id="sec-l">{{ t('sectors') }}</span>
+        <div class="checks" role="group" aria-labelledby="sec-l">{% for code in SECTOR_CODES %}<label class="check"><input type="checkbox" name="sectors" value="{{ code }}" {% if code in company.sectors %}checked{% endif %}> {{ sector_label(code, lang) }}</label>{% endfor %}</div></div>
+      <div class="field"><label for="keywords">{{ t('keywords') }}<span class="hint">{{ t('keywords_help') }}</span></label><input id="keywords" name="keywords" value="{{ company.keywords|join(', ') }}"></div>
+      <div class="field"><label for="excluded">{{ t('excluded') }}<span class="hint">{{ t('excluded_help') }}</span></label><input id="excluded" name="excluded_keywords" value="{{ company.excluded_keywords|join(', ') }}"></div>
+      <div class="field-row">
+        <div class="field"><label for="min_amount">{{ t('min_amount') }} ({{ company.currency }})</label><input id="min_amount" name="min_amount" inputmode="numeric" class="num" value="{{ '%.0f'|format(company.min_amount) if company.min_amount else '' }}"></div>
+        <div class="field"><label for="max_amount">{{ t('max_amount') }} ({{ company.currency }})</label><input id="max_amount" name="max_amount" inputmode="numeric" class="num" value="{{ '%.0f'|format(company.max_amount) if company.max_amount else '' }}"></div>
+      </div>
+    </div>
+  </section>
+  <section class="settings-section">
+    <header><h2>{{ t('countries_watched') }}</h2><p>{{ t('countries_help') }}</p></header>
+    <div class="panel">
+      {% for rcode, rname in REGIONS.items() %}{% set region_countries = [] %}{% for c in COUNTRIES.values()|sort(attribute=lang) if c.region == rcode and (not allowed or c.code in allowed) %}{% set _ = region_countries.append(c) %}{% endfor %}
+      {% if region_countries %}{% set n_sel = region_countries|selectattr('code', 'in', company.target_countries)|list|length %}
+      <details class="region" {% if rcode in open_regions %}open{% endif %}><summary>{{ rname }}{% if n_sel %} <span class="tag">{{ n_sel }}</span>{% endif %}</summary><div class="checks">
+        {% for c in region_countries %}<label class="check"><input type="checkbox" name="target_countries" value="{{ c.code }}" {% if c.code in company.target_countries %}checked{% endif %}> {{ c[lang] }}</label>{% endfor %}
+      </div></details>{% endif %}{% endfor %}
+      {% if brand.cfg.features.international %}
+      <div class="field" style="margin-top:16px"><label for="scope">{{ t('scope_label') }}</label><select id="scope" name="scope">
+        <option value="africa" {% if company.scope != 'africa_world' %}selected{% endif %}>{{ t('scope_africa') }}</option>
+        <option value="africa_world" {% if company.scope == 'africa_world' %}selected{% endif %}>{{ t('scope_world') }}</option></select></div>
+      {% else %}<input type="hidden" name="scope" value="africa">{% endif %}
+    </div>
+  </section>
+  <section class="settings-section">
+    <header><h2>{{ t('where_alerts') }}</h2><p>{{ t('where_alerts_help') }}</p></header>
+    <div class="panel">
+      <div class="field-row">
+        <div class="field"><label for="notify_email">{{ t('email') }}</label><input id="notify_email" type="email" name="notify_email" value="{{ company.notify_email }}"></div>
+        <div class="field"><label for="language">{{ t('language') }}</label><select id="language" name="language">{% for l in brand.cfg.features.languages %}<option value="{{ l }}" {% if company.language == l %}selected{% endif %}>{{ 'Français' if l == 'fr' else 'English' }}</option>{% endfor %}</select></div>
+      </div>
+      <div class="field-row">
+        {% if brand.cfg.features.whatsapp %}<div class="field"><label for="wa">WhatsApp<span class="hint">{{ t('wa_help') }}</span></label><input id="wa" name="notify_whatsapp" value="{{ company.notify_whatsapp }}" inputmode="tel" autocomplete="tel"></div>{% else %}<input type="hidden" name="notify_whatsapp" value="{{ company.notify_whatsapp }}">{% endif %}
+        {% if brand.cfg.features.telegram %}<div class="field"><label for="tg">Telegram<span class="hint">{{ t('tg_help') }}</span></label><input id="tg" name="notify_telegram_chat" value="{{ company.notify_telegram_chat }}"></div>{% else %}<input type="hidden" name="notify_telegram_chat" value="{{ company.notify_telegram_chat }}">{% endif %}
+      </div>
+    </div>
+  </section>
+  {% if brand.cfg.features.partners %}
+  <section class="settings-section">
+    <header><h2>{{ t('partnership_section') }}</h2><p>{{ t('partnership_help') }}</p></header>
+    <div class="panel">
+      <label class="check" style="margin-bottom:16px"><input type="checkbox" name="open_to_partnership" value="1" {% if company.open_to_partnership %}checked{% endif %}> <span>{{ t('partnership_optin') }}</span></label>
+      <div class="field"><label for="offer">{{ t('partnership_offer_label') }}</label><textarea id="offer" name="partnership_offer" rows="3" maxlength="2000" placeholder="{{ t('partnership_offer_ph') }}">{{ company.partnership_offer }}</textarea></div>
+      <div class="field"><label for="website">{{ t('website') }}</label><input id="website" type="url" name="website" value="{{ company.website }}" placeholder="https://"></div>
+    </div>
+  </section>
+  {% endif %}
+  <div class="form-foot"><button class="btn" type="submit">{{ t('save_profile') }}</button><span class="muted small">{{ t('save_profile_help') }}</span></div>
+</form>
 {% endblock %}

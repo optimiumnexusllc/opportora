@@ -1,0 +1,6 @@
+{%- set footer = brand.cfg.email.footer.get(lang) -%}
+<div style="border-top:1px solid #DCE1E8;margin-top:28px;padding-top:14px;color:#5B6478;font-size:12.5px;line-height:1.5">
+{% if footer %}<p style="margin:0 0 8px">{{ footer }}</p>{% endif %}
+<p style="margin:0">{{ brand.cfg.legal.legal_name }} — {{ brand.cfg.legal.address }}<br>
+<a href="mailto:{{ brand.cfg.content.support_email }}" style="color:#5B6478">{{ brand.cfg.content.support_email }}</a>{% if brand.cfg.features.powered_by and not brand.is_default %} — {{ t('powered_by') }} Opportora{% endif %}</p>
+</div>

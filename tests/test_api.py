@@ -55,7 +55,7 @@ def test_full_flow():
         assert client.patch(f"/api/matches/{items[0]['match_id']}?status=saved", headers=h).status_code == 200
 
         # Pages web
-        assert "Chaque matin" in client.get("/").text
+        assert "chaque matin" in client.get("/").text
         assert "Every morning" in client.get("/?lang=en").text
         client.cookies.set("opp_session", h["Authorization"].split()[1])
         dash = client.get("/app")
@@ -66,7 +66,7 @@ def test_full_flow():
 
         # Paiement en mode démo (CinetPay non configuré)
         r = client.post("/api/billing/checkout?plan=pro", headers=h)
-        assert r.status_code == 200 and r.json()["transaction_id"].startswith("SKT-")
+        assert r.status_code == 200 and r.json()["transaction_id"].startswith("OPP-")
         assert client.get("/api/admin/stats", headers=h).json()["matches"] == 1
 
 

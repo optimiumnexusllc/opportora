@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import logging
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from fastapi import BackgroundTasks, Depends, FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -12,16 +12,17 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, EmailStr
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import auth, billing
+from . import auth, billing, branding
 from .auth import admin_user, create_token, current_user, session_cookie_name
 from .config import BASE_DIR, get_settings
 from .countries import COUNTRIES, REGIONS, country_name, currency_of, is_african, is_known, world
-from .db import get_db, init_db
+from .db import SessionLocal, get_db, init_db
 from .engines.analyzers import CATEGORIES
 from .engines.base import load_sources
 from .engines.openness import foreign_extras
-from .i18n import LANGS, SECTORS, sector_label, translator
+from .i18n import LANGS, SECTORS, reason_text, sector_label, translator
 from .models import Company, Match, PartnerRequest, Payment, Run, Tender, User
 from .notify import send_partner_request
 from .security import (
@@ -57,6 +58,11 @@ async def lifespan(app: FastAPI):
             raise RuntimeError("OPP_SECRET_KEY doit être une chaîne aléatoire d'au moins 32 caractères")
     else:
         init_db()  # en production, le schéma est géré par les migrations Alembic
+    try:
+        with SessionLocal() as db:
+            branding.ensure_default_brand(db)  # la marque Opportora existe toujours
+    except Exception:  # noqa: BLE001 - base pas encore migrée : la marque sera créée à la première requête
+        log.warning("marque par défaut non créée au démarrage (migrations en attente ?)")
     if settings.sentry_dsn:
         try:
             import sentry_sdk
@@ -75,21 +81,40 @@ app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 CSRF = [Depends(csrf_protect)]
 
 
-@app.exception_handler(HTTPException)
-async def _http_errors(request: Request, exc: HTTPException):
-    """Redirections (303) levées par les dépendances web ; JSON pour le reste."""
-    from fastapi.exception_handlers import http_exception_handler
-
-    if exc.status_code == 303 and exc.headers and "Location" in exc.headers:
-        return RedirectResponse(exc.headers["Location"], status_code=303)
-    return await http_exception_handler(request, exc)
 templates = Jinja2Templates(directory=BASE_DIR / "templates")
+def _asset_version() -> str:
+    """Empreinte des fichiers statiques : le cache des navigateurs se renouvelle à chaque déploiement."""
+    import hashlib
+
+    h = hashlib.sha256()
+    for name in ("app.css", "app.js"):
+        f = BASE_DIR / "static" / name
+        if f.exists():
+            h.update(f.read_bytes())
+    return h.hexdigest()[:10]
+
+
 templates.env.globals.update(settings=settings, COUNTRIES=COUNTRIES, REGIONS=REGIONS, PLANS=billing.PLANS,
+                             plans_for=billing.plans_for, plan_name=billing.plan_name, resolved_plans=billing.resolved_plans,
                              SECTOR_CODES=list(SECTORS), sector_label=sector_label, price_for=billing.price_for,
-                             country_name=country_name, WORLD=world)
+                             country_name=country_name, WORLD=world, FONTS=branding.FONTS, readable_on=branding.readable_on,
+                             reason_text=reason_text, days_left=lambda d: _days_left(d),
+                             YEAR=datetime.now(UTC).year, ASSET_VERSION=_asset_version())
+def _days_left(deadline: datetime | None) -> int | None:
+    """Jours pleins restants avant une date limite (négatif si dépassée)."""
+    if deadline is None:
+        return None
+    if deadline.tzinfo is None:
+        deadline = deadline.replace(tzinfo=UTC)
+    return (deadline.date() - datetime.now(UTC).date()).days
+
+
+FRENCH_SPEAKING = {"FR", "BE", "CH", "LU", "MC", "CA", "HT", "LB"}
+PREVIEW_COOKIE = "opp_preview"
+
+
 def brand_parts(name: str | None = None, accent: str | None = None) -> tuple[str, str, str]:
-    """Logo en trois parties : « Opportora » → (« Opp », « or », « tora ») — l'or mis en valeur.
-    Nom modifiable par OPP_APP_NAME, partie dorée par OPP_BRAND_ACCENT."""
+    """« Opportora » → (« Opp », « or », « tora ») : la partie dorée du logo texte."""
     name = name or settings.app_name
     accent = settings.brand_accent if accent is None else accent
     i = name.lower().find(accent.lower()) if accent else -1
@@ -98,26 +123,69 @@ def brand_parts(name: str | None = None, accent: str | None = None) -> tuple[str
     return name[:i], name[i:i + len(accent)], name[i + len(accent):]
 
 
-templates.env.globals["brand"] = brand_parts()
-FRENCH_SPEAKING = {"FR", "BE", "CH", "LU", "MC", "CA", "HT", "LB"}
+def current_brand(request: Request, user: User | None = None) -> branding.BrandView:
+    """Marque servie pour cette requête : celle du domaine appelé, ou la marque prévisualisée
+    par un administrateur autorisé (paramètre ?apercu=<marque>)."""
+    cached = getattr(request.state, "brand", None)
+    if cached is not None and user is None:
+        return cached
+    with SessionLocal() as db:
+        brand = branding.resolve(db, request.headers.get("host", ""))
+        slug = request.query_params.get("apercu") or request.cookies.get(PREVIEW_COOKIE)
+        if slug and user and (user.is_admin or user.brand_admin_id):
+            other = db.scalar(select(branding.Brand).where(branding.Brand.slug == slug))
+            if other and (user.is_admin or user.brand_admin_id == other.id):
+                brand = other
+                request.state.preview = slug
+        bv = branding.view(brand, db)
+    request.state.brand = bv
+    return bv
 
 
-def detect_lang(request: Request, user: User | None = None) -> str:
+def detect_lang(request: Request, user: User | None = None, bv: branding.BrandView | None = None) -> str:
     if user and user.company and user.company.language in LANGS:
-        return user.company.language
-    chosen = request.query_params.get("lang") or request.cookies.get("lang")
-    if chosen in LANGS:
-        return chosen
-    return "en" if (request.headers.get("accept-language", "fr")[:2].lower() == "en") else "fr"
+        lang = user.company.language
+    else:
+        chosen = request.query_params.get("lang") or request.cookies.get("lang")
+        if chosen in LANGS:
+            lang = chosen
+        elif bv is not None:
+            lang = bv.cfg.features.default_language
+        else:
+            lang = "en" if request.headers.get("accept-language", "fr")[:2].lower() == "en" else "fr"
+    return bv.lang_ok(lang) if bv else lang
 
 
-def page(request: Request, name: str, user: User | None = None, **ctx) -> HTMLResponse:
-    lang = detect_lang(request, user)
-    response = templates.TemplateResponse(request, name, {"user": user, "lang": lang, "t": translator(lang),
-                                                          "csrf": csrf_token(request), **ctx})
+def page(request: Request, name: str, user: User | None = None, status_code: int = 200, **ctx) -> HTMLResponse:
+    bv = current_brand(request, user)
+    lang = detect_lang(request, user, bv)
+    response = templates.TemplateResponse(
+        request, name, {"user": user, "lang": lang, "t": translator(lang), "csrf": csrf_token(request),
+                        "brand": bv, "B": lambda section, field: bv.text(section, field, lang),
+                        "preview": getattr(request.state, "preview", None), **ctx},
+        status_code=status_code)
     if request.query_params.get("lang") in LANGS:
-        response.set_cookie("lang", request.query_params["lang"], max_age=365 * 86400)
+        response.set_cookie("lang", request.query_params["lang"], max_age=365 * 86400, samesite="lax")
+    if request.query_params.get("apercu") and getattr(request.state, "preview", None):
+        response.set_cookie(PREVIEW_COOKIE, request.state.preview, max_age=3600, httponly=True, samesite="lax")
+    elif request.query_params.get("apercu") == "":
+        response.delete_cookie(PREVIEW_COOKIE)
     return response
+
+
+@app.exception_handler(StarletteHTTPException)
+async def _http_errors(request: Request, exc: StarletteHTTPException):
+    """Redirections (303) des dépendances web ; page d'erreur lisible pour un navigateur ; JSON pour l'API."""
+    from fastapi.exception_handlers import http_exception_handler
+
+    if exc.status_code == 303 and exc.headers and "Location" in exc.headers:
+        return RedirectResponse(exc.headers["Location"], status_code=303)
+    wants_html = "text/html" in request.headers.get("accept", "") and not request.url.path.startswith("/api/")
+    if wants_html and exc.status_code in (401, 403, 404, 405, 429):
+        with SessionLocal() as db:
+            user = _web_user(request, db)
+            return page(request, "error.html", user, status_code=exc.status_code, code=exc.status_code)
+    return await http_exception_handler(request, exc)
 
 
 def money(amount: float | None, currency: str) -> str:
@@ -148,11 +216,22 @@ class SignupIn(BaseModel):
     sectors: list[str] = []
     keywords: list[str] = []
     target_countries: list[str] = []
+    accept_terms: bool = False
 
 
-def _signup(db: Session, data: SignupIn) -> User:
+DASHBOARD_VIEWS = ("ouverts", "suivis", "deposes", "clos", "ecartes", "tous")
+PROFILE_ERRORS = ("plan_countries", "plan_world")
+
+
+def _signup(db: Session, data: SignupIn, bv: branding.BrandView | None = None) -> User:
+    bv = bv or branding.view(branding.ensure_default_brand(db), db)
+    feats, cov = bv.cfg.features, bv.cfg.coverage
+    if not feats.signup_open:
+        raise HTTPException(403, "Les inscriptions sont fermées / sign-ups are closed")
     if not is_known(data.country):
         raise HTTPException(400, "Pays inconnu / unknown country")
+    if not is_african(data.country) and not feats.international:
+        raise HTTPException(400, "Service réservé aux entreprises africaines / African companies only")
     problem = password_problem(data.password, str(data.email))
     if problem:
         raise HTTPException(400, problem)
@@ -161,27 +240,35 @@ def _signup(db: Session, data: SignupIn) -> User:
     african = is_african(data.country)
     default_lang = (COUNTRIES[data.country].lang if african else ("fr" if data.country in FRENCH_SPEAKING else "en"))
     lang = data.language if data.language in LANGS else ("fr" if default_lang == "fr" else "en")
-    targets = [c for c in data.target_countries if c in COUNTRIES] or ([data.country] if african else [])
+    lang = bv.lang_ok(lang)
+    wanted = [c for c in data.target_countries if c in COUNTRIES] or list(cov.default_countries) \
+        or ([data.country] if african else [])
+    targets = [c for c in wanted if bv.allows_country(c)]
+    sectors = [s for s in (data.sectors or cov.default_sectors) if s in CATEGORIES]
     company = Company(
-        name=data.company_name, country=data.country, currency=currency_of(data.country), language=lang,
-        sectors=[s for s in data.sectors if s in CATEGORIES], keywords=data.keywords, target_countries=targets,
-        notify_email=data.email.lower(),
+        name=data.company_name.strip()[:200], country=data.country, currency=currency_of(data.country), language=lang,
+        sectors=sectors, keywords=[k[:60] for k in data.keywords[:30]], target_countries=targets,
+        notify_email=data.email.lower(), brand_id=bv.id,
+        accepted_terms_at=datetime.now(UTC) if data.accept_terms else None,
     )
     db.add(company)
-    db.add(billing.start_trial(company))
+    db.add(billing.start_trial(company, bv.cfg.pricing.trial_days, bv.cfg.pricing.trial_plan))
     first_user = db.scalar(select(func.count(User.id))) == 0
-    user = User(email=data.email.lower(), password_hash=hash_password(data.password), full_name=data.full_name,
+    user = User(email=data.email.lower(), password_hash=hash_password(data.password), full_name=data.full_name[:200],
                 company=company, is_admin=first_user or data.email.lower() == settings.admin_email.lower(),
                 password_changed_at=datetime.now(UTC))
     db.add(user)
     db.commit()
+    from .pipeline import backfill_company
+
+    backfill_company(db, company)  # les marchés encore ouverts, sans attendre la prochaine veille
     return user
 
 
 @app.post("/api/auth/signup")
 def api_signup(data: SignupIn, request: Request, db: Session = Depends(get_db)):
     rate_limit(request, "signup", 10, 3600)
-    user = _signup(db, data)
+    user = _signup(db, data, current_brand(request))
     audit(db, "signup", request, user, user.email)
     return {"token": create_token(user), "company_id": user.company_id}
 
@@ -369,7 +456,9 @@ def api_profile(data: ProfileIn, user: User = Depends(current_user), db: Session
     for k, v in patch.items():
         setattr(c, k, v)
     db.commit()
-    return {"ok": True}
+    from .pipeline import backfill_company
+
+    return {"ok": True, "added": backfill_company(db, c)}
 
 
 # -------------------------------------------------------- Appels d'offres ---
@@ -387,7 +476,8 @@ def _tender_dict(t: Tender, lang: str, m: Match | None = None, company: Company 
                                     "local_partner")}
     d |= {"summary": t.summary_for(lang), "checklist": checklist_for_company(t, company) if company else t.checklist_for(lang)}
     if m:
-        d |= {"score": m.score, "reasons": m.reasons, "status": m.status, "match_id": m.id}
+        d |= {"score": m.score, "reasons": [reason_text(r, lang) for r in (m.reasons or [])], "status": m.status,
+              "match_id": m.id, "checklist_done": m.checklist_done or []}
     return d
 
 
@@ -428,7 +518,14 @@ def partners_for(db: Session, company: Company, tender: Tender, limit: int = 6) 
     établies dans le pays du marché (partenaire local) ou, pour une PME africaine, à l'étranger (expertise)."""
     if _plan(company).code == "essentiel":
         return []
-    candidates = db.scalars(select(Company).where(Company.open_to_partnership.is_(True), Company.id != company.id)).all()
+    query = select(Company).where(Company.open_to_partnership.is_(True), Company.id != company.id,
+                                  Company.suspended.is_(False))
+    bv = branding.brand_for_company(db, company)
+    if not bv.cfg.features.partners:
+        return []
+    if bv.cfg.features.partner_scope == "brand":  # annuaire réservé aux entreprises de la même marque
+        query = query.where(Company.brand_id == company.brand_id)
+    candidates = db.scalars(query).all()
     wanted = set(tender.categories or []) | set(company.sectors or [])
 
     def rank(c: Company) -> tuple:
@@ -493,10 +590,11 @@ def api_partner_request(data: PartnerRequestIn, user: User = Depends(current_use
 # ------------------------------------------------------------ Facturation ---
 
 @app.get("/api/plans")
-def api_plans(country: str = "CI"):
+def api_plans(request: Request, country: str = "CI"):
+    bv = current_brand(request)
     out = []
-    for p in billing.PLANS.values():
-        amount, cur = billing.price_for(p, country if is_known(country) else "CI")
+    for p in billing.plans_for(bv):
+        amount, cur = billing.price_for(p, country if is_known(country) else "CI", bv)
         out.append({"code": p.code, "name": p.name, "amount": amount, "currency": cur, "features": p.features,
                     "features_en": p.features_en, "max_countries": p.max_countries})
     return out
@@ -505,7 +603,11 @@ def api_plans(country: str = "CI"):
 async def _checkout(user: User, plan: str, db: Session) -> tuple[Payment, str]:
     if plan not in billing.PLANS:
         raise HTTPException(400, "Formule inconnue / unknown plan")
-    payment, url = await billing.create_checkout(user.company, plan, user.email)
+    bv = branding.brand_for_company(db, user.company)
+    try:
+        payment, url = await billing.create_checkout(user.company, plan, user.email, bv)
+    except ValueError as exc:
+        raise HTTPException(400, "Formule non proposée / plan not offered") from exc
     db.add(payment)
     db.commit()
     return payment, url
@@ -560,9 +662,17 @@ async def paystack_webhook(request: Request, db: Session = Depends(get_db)):
 
 
 @app.post("/api/billing/stripe/webhook")
-async def stripe_webhook(request: Request, db: Session = Depends(get_db)):
+@app.post("/api/billing/stripe/webhook/{brand_slug}")
+async def stripe_webhook(request: Request, brand_slug: str = "", db: Session = Depends(get_db)):
+    """Webhook Stripe de la plateforme, ou d'une marque qui encaisse sur son propre compte Stripe."""
     body = await request.body()
-    if not billing.verify_stripe_signature(body, request.headers.get("stripe-signature", "")):
+    secret = None
+    if brand_slug:
+        brand = db.scalar(select(branding.Brand).where(branding.Brand.slug == brand_slug))
+        if brand is None:
+            raise HTTPException(404)
+        secret = decrypt(branding.load_config(brand).payments.stripe_webhook_secret_enc) or "\x00invalide"
+    if not billing.verify_stripe_signature(body, request.headers.get("stripe-signature", ""), secret=secret):
         raise HTTPException(401, "Signature invalide")
     event = await request.json()
     obj = (event.get("data") or {}).get("object") or {}
@@ -635,16 +745,22 @@ def web_signup_form(request: Request):
 @app.post("/signup", dependencies=CSRF)
 def web_signup(request: Request, company_name: str = Form(...), country: str = Form(...), email: str = Form(...),
                password: str = Form(...), full_name: str = Form(""), language: str = Form(""),
-               sectors: list[str] = Form([]), keywords: str = Form(""), db: Session = Depends(get_db)):
+               sectors: list[str] = Form([]), keywords: str = Form(""), accept_terms: str = Form(""),
+               db: Session = Depends(get_db)):
     rate_limit(request, "signup", 10, 3600)
+    bv = current_brand(request)
+    form = {"company_name": company_name, "country": country, "email": email, "full_name": full_name,
+            "sectors": sectors, "keywords": keywords}
+    if not accept_terms:
+        return page(request, "signup.html", error="terms_required", form=form, status_code=400)
     try:
         user = _signup(db, SignupIn(company_name=company_name, country=country, email=email, password=password,
-                                    full_name=full_name, language=language or detect_lang(request),
-                                    sectors=sectors, keywords=_list(keywords)))
+                                    full_name=full_name, language=language or detect_lang(request, None, bv),
+                                    sectors=sectors, keywords=_list(keywords), accept_terms=True), bv)
     except HTTPException as exc:
-        return page(request, "signup.html", error=exc.detail)
+        return page(request, "signup.html", error=exc.detail, form=form, status_code=400)
     except ValueError:
-        return page(request, "signup.html", error="E-mail invalide / invalid e-mail")
+        return page(request, "signup.html", error="email_invalid", form=form, status_code=400)
     audit(db, "signup", request, user, user.email)
     return _login_response(user)
 
@@ -725,7 +841,7 @@ def web_reset(request: Request, token: str = Form(...), password: str = Form(...
     return RedirectResponse("/connexion?reset=1", status_code=303)
 
 
-@app.get("/deconnexion")
+@app.post("/deconnexion", dependencies=CSRF)
 def web_logout():
     r = RedirectResponse("/", status_code=303)
     r.delete_cookie(session_cookie_name(), path="/", secure=settings.base_url.startswith("https"), httponly=True,
@@ -738,10 +854,41 @@ def web_dashboard(request: Request, db: Session = Depends(get_db)):
     user = _web_user(request, db)
     if not user:
         return RedirectResponse("/connexion", status_code=303)
-    matches = list(db.scalars(select(Match).where(Match.company_id == user.company_id, Match.status != "dismissed")
-                              .order_by(Match.id.desc()).limit(100)))
-    return page(request, "dashboard.html", user, company=user.company, matches=matches,
-                active=billing.is_active(user.company))
+    params = request.query_params
+    view = params.get("vue", "ouverts")
+    view = view if view in DASHBOARD_VIEWS else "ouverts"
+    sort = params.get("tri", "echeance")
+    country = params.get("pays", "")
+    q = select(Match).join(Tender).where(Match.company_id == user.company_id)
+    now = datetime.now(UTC)
+    if view == "ouverts":
+        q = q.where(Match.status.in_(("new", "saved")), (Tender.deadline.is_(None)) | (Tender.deadline >= now))
+    elif view == "suivis":
+        q = q.where(Match.status == "saved")
+    elif view == "deposes":
+        q = q.where(Match.status == "applied")
+    elif view == "ecartes":
+        q = q.where(Match.status == "dismissed")
+    elif view == "clos":
+        q = q.where(Match.status != "dismissed", Tender.deadline < now)
+    if country in COUNTRIES:
+        q = q.where(Tender.country == country)
+    order = {"pertinence": (Match.score.desc(), Match.id.desc()), "recents": (Match.id.desc(),)}.get(
+        sort, (Tender.deadline.is_(None), Tender.deadline.asc(), Match.score.desc()))
+    matches = list(db.scalars(q.order_by(*order).limit(200)))
+    base = select(func.count(Match.id)).join(Tender).where(Match.company_id == user.company_id)
+    counts = {
+        "ouverts": db.scalar(base.where(Match.status.in_(("new", "saved")),
+                                        (Tender.deadline.is_(None)) | (Tender.deadline >= now))) or 0,
+        "suivis": db.scalar(base.where(Match.status == "saved")) or 0,
+        "deposes": db.scalar(base.where(Match.status == "applied")) or 0,
+        "urgent": db.scalar(base.where(Match.status.in_(("new", "saved")), Tender.deadline >= now,
+                                       Tender.deadline <= now + timedelta(days=7))) or 0,
+    }
+    countries = sorted({c for c in db.scalars(select(Tender.country).join(Match).where(
+        Match.company_id == user.company_id).distinct()) if c in COUNTRIES})
+    return page(request, "dashboard.html", user, company=user.company, matches=matches, view=view, sort=sort,
+                country=country, countries=countries, counts=counts, now=now, active=billing.is_active(user.company))
 
 
 @app.get("/app/ao/{tender_id}", response_class=HTMLResponse)
@@ -783,6 +930,28 @@ def web_partners(request: Request, db: Session = Depends(get_db)):
     return page(request, "partners.html", user, company=user.company, received=received, sent=sent)
 
 
+@app.post("/app/ao/{tender_id}/piece", dependencies=CSRF)
+def web_checklist_toggle(tender_id: int, request: Request, item: int = Form(...), done: str = Form(""),
+                         db: Session = Depends(get_db)):
+    """Coche ou décoche une pièce du dossier (fonctionne sans JavaScript ; app.js l'envoie en arrière-plan)."""
+    user = _web_user(request, db)
+    if not user:
+        raise HTTPException(401)
+    m = db.scalar(select(Match).where(Match.company_id == user.company_id, Match.tender_id == tender_id))
+    if m is None or not 0 <= item < 200:
+        raise HTTPException(404)
+    items = set(m.checklist_done or [])
+    items.add(item) if done else items.discard(item)
+    m.checklist_done = sorted(items)
+    if m.status == "new" and items:
+        m.status = "saved"  # préparer le dossier, c'est suivre le marché
+    db.commit()
+    if request.headers.get("x-requested-with") == "fetch":
+        total = len(checklist_for_company(m.tender, user.company))
+        return {"done": len(items), "total": total}
+    return RedirectResponse(f"/app/ao/{tender_id}#dossier", status_code=303)
+
+
 @app.post("/app/ao/{tender_id}/statut", dependencies=CSRF)
 def web_tender_status(tender_id: int, request: Request, status: str = Form(...), db: Session = Depends(get_db)):
     user = _web_user(request, db)
@@ -794,12 +963,16 @@ def web_tender_status(tender_id: int, request: Request, status: str = Form(...),
 
 
 @app.get("/app/profil", response_class=HTMLResponse)
-def web_profile_form(request: Request, db: Session = Depends(get_db), saved: bool = False, error: str = ""):
+def web_profile_form(request: Request, db: Session = Depends(get_db), saved: bool = False, error: str = "",
+                     added: int = 0):
     user = _web_user(request, db)
     if not user:
         return RedirectResponse("/connexion", status_code=303)
+    error = error if error in PROFILE_ERRORS else ""  # jamais de texte libre venu de l'adresse
     regions = {COUNTRIES[c].region for c in user.company.target_countries if c in COUNTRIES}
-    return page(request, "profile.html", user, company=user.company, saved=saved, error=error, open_regions=regions)
+    bv = current_brand(request, user)
+    return page(request, "profile.html", user, company=user.company, saved=saved, error=error, open_regions=regions,
+                added=max(0, added), allowed=bv.cfg.coverage.allowed_countries)
 
 
 @app.post("/app/profil", dependencies=CSRF)
@@ -813,12 +986,16 @@ def web_profile(request: Request, sectors: list[str] = Form([]), target_countrie
     if not user:
         return RedirectResponse("/connexion", status_code=303)
     c = db.get(Company, user.company_id)
-    countries = [x for x in target_countries if x in COUNTRIES]
+    bv = branding.brand_for_company(db, c)
+    countries = [x for x in target_countries if x in COUNTRIES and bv.allows_country(x)]
     scope = scope if scope in ("africa", "africa_world") else "africa"
+    if scope == "africa_world" and not bv.cfg.features.international:
+        scope = "africa"
     try:
         _check_plan_limits(c, countries, scope)
     except HTTPException as exc:
-        return RedirectResponse(f"/app/profil?error={exc.detail}", status_code=303)
+        code = "plan_world" if scope == "africa_world" and "monde" in str(exc.detail).lower() else "plan_countries"
+        return RedirectResponse(f"/app/profil?error={code}", status_code=303)
     c.sectors = [s for s in sectors if s in CATEGORIES]
     c.target_countries = countries
     c.keywords, c.excluded_keywords = _list(keywords), _list(excluded_keywords)
@@ -830,7 +1007,10 @@ def web_profile(request: Request, sectors: list[str] = Form([]), target_countrie
     c.partnership_offer, c.website = partnership_offer.strip()[:2000], website.strip()[:300]
     c.notify_email, c.notify_whatsapp, c.notify_telegram_chat = notify_email, notify_whatsapp, notify_telegram_chat
     db.commit()
-    return RedirectResponse("/app/profil?saved=1", status_code=303)
+    from .pipeline import backfill_company
+
+    added = backfill_company(db, c)  # le nouveau profil s'applique aussi aux marchés déjà ouverts
+    return RedirectResponse(f"/app/profil?saved=1&added={added}", status_code=303)
 
 
 @app.get("/app/abonnement", response_class=HTMLResponse)
@@ -839,8 +1019,9 @@ def web_billing(request: Request, db: Session = Depends(get_db)):
     if not user:
         return RedirectResponse("/connexion", status_code=303)
     payments = list(db.scalars(select(Payment).where(Payment.company_id == user.company_id).order_by(Payment.id.desc())))
+    bv = branding.brand_for_company(db, user.company)
     return page(request, "billing.html", user, company=user.company, sub=user.company.subscription,
-                payments=payments, active=billing.is_active(user.company))
+                payments=payments, active=billing.is_active(user.company), plans=billing.plans_for(bv), pricing_brand=bv)
 
 
 @app.post("/app/abonnement", dependencies=CSRF)
@@ -880,7 +1061,7 @@ def web_security(request: Request, db: Session = Depends(get_db), msg: str = "",
             secret = new_totp_secret()
             user.totp_secret_enc = encrypt(secret)
             db.commit()
-        uri = totp_uri(secret, user.email)
+        uri = totp_uri(secret, user.email, current_brand(request, user).name)
         setup = {"secret": secret, "qr": qr_svg(uri)}
     return page(request, "security.html", user, setup=setup, msg=msg, error=error)
 
@@ -934,8 +1115,12 @@ def web_logout_everywhere(request: Request, db: Session = Depends(get_db)):
 
 
 from .admin import router as admin_router  # noqa: E402  (après la définition de page())
+from .admin_brands import router as admin_brands_router  # noqa: E402
+from .brand_routes import router as brand_router  # noqa: E402
 
 app.include_router(admin_router)
+app.include_router(admin_brands_router)
+app.include_router(brand_router)
 
 
 @app.post("/app/securite/supprimer-compte", dependencies=CSRF)

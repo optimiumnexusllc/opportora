@@ -1,7 +1,10 @@
-{% extends "base.html" %}{% block title %}Paiements — Administration{% endblock %}
-{% block content %}<section><h2>Paiements</h2>{% include "_admin_nav.html" %}
-<table><tr><th>Date</th><th>Entreprise</th><th>Formule</th><th>Montant</th><th>Prestataire</th><th>Transaction</th><th>Statut</th></tr>
-{% for p, name in rows %}<tr><td>{{ p.created_at.strftime('%d/%m/%Y %H:%M') }}</td><td><a href="/admin/entreprises/{{ p.company_id }}">{{ name }}</a></td><td>{{ p.plan }}</td>
-<td>{{ money(p.amount, p.currency) }}</td><td>{{ p.provider }}</td><td class="meta">{{ p.transaction_id }}</td><td>{{ p.status }}</td></tr>
-{% else %}<tr><td colspan="7" class="muted">Aucun paiement.</td></tr>{% endfor %}</table>
-</section>{% endblock %}
+{% extends "layout_app.html" %}
+{% block title %}Paiements — Administration{% endblock %}
+{% block content %}
+<header class="page-head"><div><h1>Paiements</h1><p>Toutes marques confondues ; la commission s’applique aux encaissements des marques.</p></div></header>
+<div class="table-wrap"><table><thead><tr><th>Date</th><th>Entreprise</th><th>Marque</th><th>Formule</th><th class="num">Montant</th><th class="num">Commission</th><th>Prestataire</th><th>Statut</th></tr></thead><tbody>
+{% for p, name in rows %}<tr><td class="num">{{ p.created_at.strftime('%d/%m/%Y %H:%M') }}</td><td><a href="/admin/entreprises/{{ p.company_id }}">{{ name }}</a><br><span class="muted small">{{ p.transaction_id }}</span></td>
+<td>{{ p.brand.name if p.brand else '—' }}</td><td>{{ p.plan }}</td><td class="num">{{ money(p.amount, p.currency) }}</td><td class="num">{{ '%g'|format(p.commission_pct) ~ ' %' if p.commission_pct else '—' }}</td><td>{{ p.provider }}</td>
+<td>{% if p.status == 'paid' %}<span class="tag">payé</span>{% elif p.status == 'failed' %}<span class="tag red">échec</span>{% else %}<span class="tag plain">{{ p.status }}</span>{% endif %}</td></tr>
+{% else %}<tr><td colspan="8" class="muted">Aucun paiement.</td></tr>{% endfor %}</tbody></table></div>
+{% endblock %}

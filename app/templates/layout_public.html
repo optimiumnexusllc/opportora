@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% from "_macros.html" import logo with context %}
+{% block body %}
+<header class="site-head {{ 'on-dark' if brand.cfg.theme.header_style != 'light' else '' }}"><div class="in">
+  {{ logo(brand) }}
+  <nav aria-label="{{ t('nav_main') }}">
+    {% if user %}
+      <a href="/app">{{ t('nav_my_space') }}</a>
+    {% else %}
+      {% if brand.cfg.features.show_pricing %}<a href="/#tarifs">{{ t('nav_pricing') }}</a>{% endif %}
+      <a href="/connexion">{{ t('nav_login') }}</a>
+      {% if brand.cfg.features.languages|length > 1 %}<a href="?lang={{ 'en' if lang == 'fr' else 'fr' }}" lang="{{ 'en' if lang == 'fr' else 'fr' }}" hreflang="{{ 'en' if lang == 'fr' else 'fr' }}">{{ 'English' if lang == 'fr' else 'Français' }}</a>{% endif %}
+      {% if brand.cfg.features.signup_open %}<a class="btn small" href="/inscription">{{ t('cta_trial') }}</a>{% endif %}
+    {% endif %}
+  </nav>
+</div></header>
+<main id="contenu" class="page {% block page_class %}{% endblock %}">{% block content %}{% endblock %}</main>
+<footer class="site-foot"><div class="in">
+  <div>
+    {{ logo(brand) }}
+    <p style="margin-top:12px">{{ B('content', 'footer_text') }}</p>
+    {% if brand.cfg.features.powered_by and not brand.is_default %}<p class="powered">{{ t('powered_by') }} Opportora</p>{% endif %}
+  </div>
+  <div>
+    <h4>{{ t('contact') }}</h4>
+    <ul>
+      <li><a href="mailto:{{ brand.cfg.content.support_email }}">{{ brand.cfg.content.support_email }}</a></li>
+      {% if brand.cfg.content.support_phone %}<li>{{ brand.cfg.content.support_phone }}</li>{% endif %}
+      {% if brand.cfg.content.support_whatsapp %}<li><a href="https://wa.me/{{ brand.cfg.content.support_whatsapp|replace('+','')|replace(' ','') }}" rel="noopener">WhatsApp</a></li>{% endif %}
+      {% for key, label in [('social_linkedin','LinkedIn'),('social_x','X'),('social_facebook','Facebook')] if brand.cfg.content[key] %}<li><a href="{{ brand.cfg.content[key] }}" rel="noopener">{{ label }}</a></li>{% endfor %}
+    </ul>
+  </div>
+  <div>
+    <h4>{{ t('information') }}</h4>
+    <ul>
+      <li><a href="/mentions-legales">{{ t('legal_notice') }}</a></li>
+      <li><a href="/cgu">{{ t('terms') }}</a></li>
+      <li><a href="/confidentialite">{{ t('privacy') }}</a></li>
+      {% if brand.cfg.mobile.ios_url %}<li><a href="{{ brand.cfg.mobile.ios_url }}" rel="noopener">App Store</a></li>{% endif %}
+      {% if brand.cfg.mobile.android_url %}<li><a href="{{ brand.cfg.mobile.android_url }}" rel="noopener">Google Play</a></li>{% endif %}
+    </ul>
+    <p class="small" style="margin-top:12px">© {{ YEAR }} {{ brand.cfg.legal.legal_name }}</p>
+  </div>
+</div></footer>
+{% endblock %}

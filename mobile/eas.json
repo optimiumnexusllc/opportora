@@ -8,7 +8,7 @@
       "developmentClient": true,
       "distribution": "internal",
       "env": {
-        "API_URL": "https://staging.opportora.com"
+        "OPP_API_URL": "https://staging.opportora.com"
       }
     },
     "preview": {
@@ -21,6 +21,22 @@
       "autoIncrement": true,
       "android": {
         "buildType": "app-bundle"
+      }
+    },
+    "marque-exemple": {
+      "extends": "production",
+      "env": {
+        "OPP_APP_NAME": "Sahel Marchés",
+        "OPP_APP_SLUG": "sahel-marches",
+        "OPP_BUNDLE_ID": "com.sahelmarches.app",
+        "OPP_SCHEME": "sahelmarches",
+        "OPP_API_URL": "https://appels.sahel-marches.com",
+        "OPP_BRAND_SLUG": "sahel",
+        "OPP_COLOR_PRIMARY": "#7A1F2B",
+        "OPP_COLOR_ACCENT": "#8A6D00",
+        "OPP_COLOR_INK": "#1B1B3A",
+        "OPP_COLOR_PAPER": "#FAF7F0",
+        "OPP_LOGO_ACCENT": "Sahel"
       }
     }
   },

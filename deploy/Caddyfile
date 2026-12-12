@@ -1,5 +1,10 @@
 {
 	email {$ACME_EMAIL}
+	# Marque blanche : certificat HTTPS obtenu à la première visite d'un domaine de marque,
+	# uniquement si l'application confirme que ce domaine est vérifié (enregistrement TXT).
+	on_demand_tls {
+		ask http://web:8000/internal/tls-check
+	}
 	servers {
 		timeouts {
 			read_header 10s
@@ -8,20 +13,16 @@
 	}
 }
 
-www.{$OPP_DOMAIN} {
-	redir https://{$OPP_DOMAIN}{uri} permanent
-}
-
-{$OPP_DOMAIN} {
+(securite) {
 	encode zstd gzip
 
-	# Limite de taille des requêtes (aucun envoi de fichier sur la plateforme)
+	# Seul l'envoi d'images de marque dépasse quelques kilo-octets (2 Mo au plus, contrôlé par l'application)
 	request_body {
-		max_size 2MB
+		max_size 3MB
 	}
 
 	header {
-		Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
+		Strict-Transport-Security "max-age=63072000; includeSubDomains"
 		X-Content-Type-Options nosniff
 		X-Frame-Options DENY
 		Referrer-Policy strict-origin-when-cross-origin
@@ -30,18 +31,15 @@ www.{$OPP_DOMAIN} {
 		-Via
 	}
 
-	# Console d'administration : restreinte aux adresses autorisées (ADMIN_ALLOW_IPS dans .env)
-	@admin_blocked {
-		path /admin /admin/*
-		not remote_ip {$ADMIN_ALLOW_IPS}
-	}
-	respond @admin_blocked 404
+	# Routes internes (vérification TLS) jamais exposées
+	@internal path /internal /internal/*
+	respond @internal 404
 
 	# Pas de documentation d'API exposée publiquement
 	@docs path /docs /docs/* /redoc /openapi.json
 	respond @docs 404
 
-	@static path /static/*
+	@static path /static/* /theme/* /marque/*
 	header @static Cache-Control "public, max-age=604800, immutable"
 
 	reverse_proxy web:8000 {
@@ -56,4 +54,35 @@ www.{$OPP_DOMAIN} {
 		}
 		format json
 	}
+}
+
+www.{$OPP_DOMAIN} {
+	redir https://{$OPP_DOMAIN}{uri} permanent
+}
+
+{$OPP_DOMAIN} {
+	# Console d'administration : restreinte aux adresses autorisées (ADMIN_ALLOW_IPS dans .env)
+	@admin_blocked {
+		path /admin /admin/*
+		not remote_ip {$ADMIN_ALLOW_IPS}
+	}
+	respond @admin_blocked 404
+
+	import securite
+}
+
+# Domaines des marques blanches (app.partenaire.com…) : TLS à la demande.
+# Leurs administrateurs n'y voient que la page de leur marque ; le reste de la console reste fermé.
+https:// {
+	tls {
+		on_demand
+	}
+
+	@admin_hors_marque {
+		path /admin /admin/*
+		not path /admin/marques /admin/marques/*
+	}
+	respond @admin_hors_marque 404
+
+	import securite
 }

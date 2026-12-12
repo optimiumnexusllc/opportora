@@ -1,33 +1,27 @@
 <!doctype html>
 <html lang="{{ lang }}">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{% block title %}{{ settings.app_name }} — {{ settings.tagline_fr if lang == 'fr' else settings.tagline_en }}{% endblock %}</title>
-<meta name="description" content="{{ t('tagline') }}">
-<meta name="theme-color" content="#1F5C45">
-<meta property="og:title" content="{{ settings.app_name }} — {{ settings.tagline_fr if lang == 'fr' else settings.tagline_en }}">
-<meta property="og:description" content="{{ t('tagline') }}">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+{%- set seo_title = brand.cfg.seo.title.get(lang) or (brand.name ~ ' — ' ~ B('content', 'tagline')) %}
+<title>{% block title %}{{ seo_title }}{% endblock %}</title>
+<meta name="description" content="{{ brand.cfg.seo.description.get(lang) or B('content', 'hero_text')|truncate(160) }}">
+{% if brand.cfg.seo.noindex or noindex %}<meta name="robots" content="noindex">{% endif %}
+<meta name="theme-color" content="{{ brand.cfg.theme.primary }}">
+<meta property="og:site_name" content="{{ brand.name }}">
+<meta property="og:title" content="{{ self.title() }}">
 <meta property="og:type" content="website">
-<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/static/style.css">
+{% if 'og' in brand.assets %}<meta property="og:image" content="{{ brand.base_url }}{{ brand.asset_url('og') }}">{% endif %}
+<link rel="icon" href="{{ brand.asset_url('favicon') if 'favicon' in brand.assets else '/static/favicon.svg' }}">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="preload" href="/static/fonts/{{ brand.cfg.theme.font }}-latin-{{ 'wght' if brand.cfg.theme.font != 'atkinson-hyperlegible' else '400' }}-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{{ brand.css_url }}">
+<link rel="stylesheet" href="/static/app.css?v={{ ASSET_VERSION }}">
+<script src="/static/app.js?v={{ ASSET_VERSION }}" defer></script>
 </head>
-<body>
-<header class="top"><div class="wrap">
-  <a class="brand" href="/" aria-label="{{ settings.app_name }}">{{ brand[0] }}<span>{{ brand[1] }}</span>{{ brand[2] }}</a>
-  <nav>
-    {% if user %}
-      <a href="/app">{{ t('nav_tenders') }}</a><a href="/app/profil">{{ t('nav_profile') }}</a><a href="/app/partenaires">{{ t('nav_partners') }}</a><a href="/app/abonnement">{{ t('nav_billing') }}</a><a href="/app/securite">{{ t('nav_security') }}</a>{% if user.is_admin %}<a href="/admin">Admin</a>{% endif %}<a href="/deconnexion">{{ t('nav_logout') }}</a>
-    {% else %}
-      <a href="/#tarifs">{{ t('nav_pricing') }}</a><a href="/connexion">{{ t('nav_login') }}</a>
-      <a href="?lang={{ 'en' if lang == 'fr' else 'fr' }}">{{ 'EN' if lang == 'fr' else 'FR' }}</a>
-      <a class="btn" href="/inscription">{{ t('cta_trial') }}</a>
-    {% endif %}
-  </nav>
-</div></header>
-<main class="wrap">{% block content %}{% endblock %}</main>
-<footer><div class="wrap">
-  <p>© {{ settings.app_name }} — {{ t('footer') }}</p>
-  <p><a href="/mentions-legales">{{ t('legal_notice') }}</a> · <a href="/cgu">{{ t('terms') }}</a> · <a href="/confidentialite">{{ t('privacy') }}</a> · <a href="mailto:{{ settings.support_email }}">{{ settings.support_email }}</a></p>
-  <p class="muted">{{ settings.app_name }} {{ t('brand_of') }} {{ settings.company_legal_name }}.</p>
-</div></footer>
-</body></html>
+<body class="{% block body_class %}{% endblock %}">
+<a class="skip" href="#contenu">{{ t('skip') }}</a>
+{% if preview %}<div class="preview-bar" role="status">{{ t('preview_of') }} <strong>{{ brand.name }}</strong> — <a href="?apercu=">{{ t('preview_exit') }}</a></div>{% endif %}
+{% block body %}{% endblock %}
+</body>
+</html>

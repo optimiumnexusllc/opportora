@@ -12,44 +12,44 @@ from .models import Company, Tender
 THRESHOLD = 40.0
 
 
-def score(company: Company, tender: Tender) -> tuple[float, list[str]]:
-    reasons: list[str] = []
+def score(company: Company, tender: Tender) -> tuple[float, list[dict]]:
+    reasons: list[dict] = []
     text = normalize(f"{tender.title} {tender.summary} {tender.raw_text[:4000]}")
 
     # 1. Exclusions et filtres bloquants
     for word in company.excluded_keywords or []:
         if normalize(word) and normalize(word) in text:
-            return 0.0, [f"exclu : « {word} »"]
+            return 0.0, [{"k": "excluded", "w": word}]
     if is_african(tender.country):
         if not company.target_countries:
-            return 0.0, ["aucun pays cible choisi"]
+            return 0.0, [{"k": "no_targets"}]
         if tender.country not in company.target_countries:
-            return 0.0, ["pays hors cible"]
+            return 0.0, [{"k": "country_out"}]
     elif tender.country in ("", "XX"):
         pass  # avis multi-pays (bailleur) : jugé sur le secteur
     elif company.scope != "africa_world":  # marché hors d'Afrique : seulement si l'entreprise a choisi l'option monde
-        return 0.0, ["marché hors d'Afrique"]
+        return 0.0, [{"k": "outside_africa"}]
     foreign_bidder = tender.country != company.country  # l'entreprise soumissionne hors de son pays
     if foreign_bidder and tender.international is False:
-        return 0.0, ["réservé aux entreprises nationales"]
+        return 0.0, [{"k": "national_only"}]
     if tender.deadline and tender.deadline.replace(tzinfo=tender.deadline.tzinfo or UTC) < datetime.now(UTC):
-        return 0.0, ["date limite dépassée"]
+        return 0.0, [{"k": "expired"}]
     if tender.amount_usd:  # comparaison en dollars : l'entreprise et le marché peuvent avoir des monnaies différentes
         lo, hi = to_usd(company.min_amount, company.currency), to_usd(company.max_amount, company.currency)
         if lo and tender.amount_usd < lo:
-            return 0.0, ["montant sous le seuil"]
+            return 0.0, [{"k": "too_small"}]
         if hi and tender.amount_usd > hi:
-            return 0.0, ["montant au-dessus de la capacité"]
+            return 0.0, [{"k": "too_big"}]
 
     s = 0.0
     # 2. Secteurs (catégories détectées par l'analyseur ou mots du secteur)
     for sector in company.sectors or []:
         if sector in (tender.categories or []):
             s += 45
-            reasons.append(f"secteur {sector.replace('_', ' ')}")
+            reasons.append({"k": "sector", "s": sector})
         elif any(w in text for w in CATEGORIES.get(sector, [])):
             s += 30
-            reasons.append(f"vocabulaire du secteur {sector}")
+            reasons.append({"k": "sector_words", "s": sector})
     # 3. Mots-clés libres de l'entreprise (plus forts dans le titre)
     title = normalize(tender.title)
     for kw in company.keywords or []:
@@ -58,35 +58,35 @@ def score(company: Company, tender: Tender) -> tuple[float, list[str]]:
             continue
         if k in title:
             s += 25
-            reasons.append(f"mot-clé « {kw} » dans l'objet")
+            reasons.append({"k": "kw_title", "w": kw})
         elif k in text:
             s += 12
-            reasons.append(f"mot-clé « {kw} »")
+            reasons.append({"k": "kw", "w": kw})
     # 4. Bonus de proximité et d'urgence
     if tender.country == company.country:
         s += 8
-        reasons.append("marché dans votre pays")
+        reasons.append({"k": "home"})
     elif tender.international:
         s += 6
-        reasons.append("ouvert aux entreprises étrangères")
+        reasons.append({"k": "open_intl"})
     elif foreign_bidder:
         s -= 5
-        reasons.append("ouverture internationale à vérifier")
+        reasons.append({"k": "intl_unknown"})
     if tender.local_partner and company.is_foreign:
-        reasons.append("partenaire local conseillé")
+        reasons.append({"k": "local_partner"})
     elif tender.zone == "INTERNATIONAL" or tender.source_id.startswith(("worldbank", "afdb", "ungm", "undp")):
         s += 3  # financement international : paiements plus sûrs
     if tender.deadline:
         days = (tender.deadline.replace(tzinfo=tender.deadline.tzinfo or UTC) - datetime.now(UTC)).days
         if 5 <= days <= 30:
             s += 5
-            reasons.append(f"{days} jours pour préparer l'offre")
+            reasons.append({"k": "days", "n": days})
         elif days < 5:
             s -= 10
-            reasons.append(f"délai court ({max(days, 0)} jours)")
+            reasons.append({"k": "short", "n": max(days, 0)})
     return max(0.0, min(100.0, s)), reasons
 
 
-def is_match(company: Company, tender: Tender) -> tuple[bool, float, list[str]]:
+def is_match(company: Company, tender: Tender) -> tuple[bool, float, list[dict]]:
     sc, reasons = score(company, tender)
     return sc >= THRESHOLD, sc, reasons

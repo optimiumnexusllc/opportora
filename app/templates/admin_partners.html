@@ -1,7 +1,9 @@
-{% extends "base.html" %}{% block title %}Partenariats — Administration{% endblock %}
-{% block content %}<section><h2>Partenariats</h2>{% include "_admin_nav.html" %}
-<table><tr><th>Date</th><th>De</th><th>À</th><th>Appel d’offres</th><th>Statut</th></tr>
-{% for r in reqs %}<tr><td>{{ r.created_at.strftime('%d/%m/%Y') }}</td><td>{{ r.from_company.name }} ({{ r.from_company.country }})</td>
-<td>{{ r.to_company.name }} ({{ r.to_company.country }})</td><td>{% if r.tender_id %}<a href="/app/ao/{{ r.tender_id }}">#{{ r.tender_id }}</a>{% endif %}</td><td>{{ r.status }}</td></tr>
-{% else %}<tr><td colspan="5" class="muted">Aucune demande.</td></tr>{% endfor %}</table>
-</section>{% endblock %}
+{% extends "layout_app.html" %}
+{% block title %}Partenariats — Administration{% endblock %}
+{% block content %}
+<header class="page-head"><div><h1>Partenariats</h1><p>Demandes de mise en relation entre entreprises.</p></div></header>
+<div class="table-wrap"><table><thead><tr><th>Date</th><th>De</th><th>À</th><th>Appel d’offres</th><th>Statut</th></tr></thead><tbody>
+{% for r in reqs %}<tr><td class="num">{{ r.created_at.strftime('%d/%m/%Y') }}</td><td>{{ r.from_company.name }} <span class="muted">({{ r.from_company.country }})</span></td>
+<td>{{ r.to_company.name }} <span class="muted">({{ r.to_company.country }})</span></td><td>{% if r.tender %}<a href="/app/ao/{{ r.tender_id }}">{{ r.tender.title|truncate(50) }}</a>{% else %}—{% endif %}</td><td>{{ r.status }}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">Aucune demande.</td></tr>{% endfor %}</tbody></table></div>
+{% endblock %}

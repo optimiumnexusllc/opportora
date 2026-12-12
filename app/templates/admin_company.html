@@ -1,31 +1,47 @@
-{% extends "base.html" %}{% block title %}{{ c.name }} — Administration{% endblock %}
-{% block content %}<section><h2>{{ c.name }}</h2>{% include "_admin_nav.html" %}
-{% if msg %}<div class="alert ok">Modification enregistrée et tracée dans le journal d’audit.</div>{% endif %}
-<div class="grid g3">
-<div class="card"><h3>Profil</h3><div class="meta">{{ country_name(c.country, lang) }} · {{ c.currency }} · {{ c.language }}</div>
-<p>Secteurs : {{ c.sectors|join(', ') or '—' }}<br>Pays cibles : {{ c.target_countries|join(', ') or '—' }}<br>Périmètre : {{ c.scope }}<br>
-Annuaire partenaires : {{ 'oui' if c.open_to_partnership else 'non' }}<br>Alertes envoyées : {{ n_matches }}</p></div>
-<div class="card"><h3>Abonnement</h3>
-<p>{{ c.subscription.plan if c.subscription else '—' }} · {{ c.subscription.status if c.subscription else '' }} · jusqu’au {{ c.subscription.current_period_end.strftime('%d/%m/%Y') if c.subscription else '' }}</p>
-<form method="post" action="/admin/entreprises/{{ c.id }}/abonnement"><input type="hidden" name="csrf_token" value="{{ csrf }}">
-<div class="row"><label>Formule</label><select name="plan">{% for p in PLANS.values() %}<option value="{{ p.code }}" {% if c.subscription and c.subscription.plan == p.code %}selected{% endif %}>{{ p.name }}</option>{% endfor %}</select></div>
-<div class="row"><label>Prolonger de (jours)</label><input name="days" type="number" min="0" max="400" value="0"></div>
-<button class="btn">Appliquer</button></form></div>
-<div class="card"><h3>Suspension</h3>
-<form method="post" action="/admin/entreprises/{{ c.id }}/suspension"><input type="hidden" name="csrf_token" value="{{ csrf }}">
-<input type="hidden" name="suspended" value="{{ '0' if c.suspended else '1' }}">
-<div class="row"><label>Motif (journal d’audit)</label><input name="reason" required></div>
-<button class="btn {{ 'gold' if not c.suspended else '' }}">{{ 'Réactiver' if c.suspended else 'Suspendre et déconnecter' }}</button></form></div>
+{% extends "layout_app.html" %}{% from "_macros.html" import csrf_field with context %}
+{% block title %}{{ c.name }} — Administration{% endblock %}
+{% block content %}
+<a class="crumb" href="/admin/entreprises">← Entreprises</a>
+<header class="page-head"><div><h1>{{ c.name }}</h1><p>{{ country_name(c.country, lang) }} — {{ c.currency }} — {{ c.language }}{% if c.brand %} — marque {{ c.brand.name }}{% endif %}</p></div>
+{% if c.suspended %}<span class="tag red">Suspendue</span>{% endif %}</header>
+{% if msg %}<div class="notice" role="status"><p>Modification enregistrée et tracée dans le journal d’audit.</p></div>{% endif %}
+<div class="cols">
+  <div class="stack">
+    <section class="doc"><h2>Profil de veille</h2>
+      <dl class="facts">
+        <div><dt>Secteurs</dt><dd>{{ c.sectors|map('string')|map('replace', '_', ' ')|join(', ') or '—' }}</dd></div>
+        <div><dt>Pays cibles</dt><dd>{{ c.target_countries|join(', ') or '—' }}</dd></div>
+        <div><dt>Périmètre</dt><dd>{{ 'Afrique + monde' if c.scope == 'africa_world' else 'Afrique' }}</dd></div>
+        <div><dt>Alertes envoyées</dt><dd>{{ n_matches }}</dd></div>
+        <div><dt>Annuaire partenaires</dt><dd>{{ 'oui' if c.open_to_partnership else 'non' }}</dd></div>
+        <div><dt>CGU acceptées</dt><dd>{{ c.accepted_terms_at.strftime('%d/%m/%Y') if c.accepted_terms_at else '—' }}</dd></div>
+      </dl>
+    </section>
+    <section><h2 style="font-size:18px">Utilisateurs</h2>
+      <div class="table-wrap"><table><thead><tr><th>E-mail</th><th>2FA</th><th>Dernière connexion</th><th></th></tr></thead><tbody>
+      {% for u in users %}<tr><td>{{ u.email }}{% if u.is_admin %} <span class="tag gold">admin</span>{% endif %}{% if u.brand_admin_id %} <span class="tag">admin de marque</span>{% endif %}</td><td>{{ 'oui' if u.totp_enabled else 'non' }}</td>
+      <td class="num">{{ u.last_login_at.strftime('%d/%m/%Y %H:%M') if u.last_login_at else '—' }}</td>
+      <td class="actions">{% for action, label in [('revoke_sessions','Fermer ses sessions'),('reset_2fa','Réinitialiser la 2FA')] %}
+      <form method="post" action="/admin/utilisateurs/{{ u.id }}/securite">{{ csrf_field() }}<button class="btn secondary small" name="action" value="{{ action }}">{{ label }}</button></form>{% endfor %}</td></tr>{% endfor %}</tbody></table></div>
+    </section>
+    <section><h2 style="font-size:18px">Paiements</h2>
+      <div class="table-wrap"><table><thead><tr><th>Date</th><th>Transaction</th><th class="num">Montant</th><th>Prestataire</th><th>Statut</th></tr></thead><tbody>
+      {% for p in payments %}<tr><td class="num">{{ p.created_at.strftime('%d/%m/%Y') }}</td><td class="small">{{ p.transaction_id }}</td><td class="num">{{ money(p.amount, p.currency) }}</td><td>{{ p.provider }}</td><td>{{ p.status }}</td></tr>
+      {% else %}<tr><td colspan="5" class="muted">Aucun paiement.</td></tr>{% endfor %}</tbody></table></div>
+    </section>
+  </div>
+  <aside class="stack">
+    <div class="aside-card"><h2>Abonnement</h2>
+      <p class="small">{{ c.subscription.plan if c.subscription else '—' }} — {{ c.subscription.status if c.subscription else '' }}{% if c.subscription %}<br>jusqu’au <span class="num">{{ c.subscription.current_period_end.strftime('%d/%m/%Y') }}</span>{% endif %}</p>
+      <form method="post" action="/admin/entreprises/{{ c.id }}/abonnement">{{ csrf_field() }}
+        <div class="field"><label for="plan">Formule</label><select id="plan" name="plan">{% for p in PLANS.values() %}<option value="{{ p.code }}" {% if c.subscription and c.subscription.plan == p.code %}selected{% endif %}>{{ p.name }}</option>{% endfor %}</select></div>
+        <div class="field"><label for="days">Prolonger de (jours)</label><input id="days" name="days" type="number" min="0" max="400" value="0"></div>
+        <button class="btn wide">Appliquer</button></form></div>
+    <div class="aside-card"><h2>{{ 'Réactiver' if c.suspended else 'Suspendre' }}</h2>
+      <form method="post" action="/admin/entreprises/{{ c.id }}/suspension">{{ csrf_field() }}
+        <input type="hidden" name="suspended" value="{{ '0' if c.suspended else '1' }}">
+        <div class="field"><label for="reason">Motif<span class="hint">Enregistré dans le journal d’audit.</span></label><input id="reason" name="reason" required></div>
+        <button class="btn {{ 'danger' if not c.suspended else '' }} wide">{{ 'Réactiver le compte' if c.suspended else 'Suspendre et déconnecter' }}</button></form></div>
+  </aside>
 </div>
-<div class="card" style="margin-top:18px"><h3>Utilisateurs</h3>
-<table><tr><th>E-mail</th><th>2FA</th><th>Dernière connexion</th><th>Actions</th></tr>
-{% for u in users %}<tr><td>{{ u.email }}{% if u.is_admin %} <span class="pill gold">admin</span>{% endif %}</td><td>{{ 'oui' if u.totp_enabled else 'non' }}</td>
-<td>{{ u.last_login_at.strftime('%d/%m/%Y %H:%M') if u.last_login_at else '—' }}</td>
-<td>{% for action, label in [('revoke_sessions','Fermer ses sessions'),('reset_2fa','Réinitialiser la 2FA')] %}
-<form method="post" action="/admin/utilisateurs/{{ u.id }}/securite" style="display:inline"><input type="hidden" name="csrf_token" value="{{ csrf }}">
-<button class="btn ghost" name="action" value="{{ action }}">{{ label }}</button></form>{% endfor %}</td></tr>{% endfor %}</table></div>
-<div class="card" style="margin-top:18px"><h3>Paiements</h3>
-<table><tr><th>Date</th><th>Transaction</th><th>Montant</th><th>Prestataire</th><th>Statut</th></tr>
-{% for p in payments %}<tr><td>{{ p.created_at.strftime('%d/%m/%Y') }}</td><td>{{ p.transaction_id }}</td><td>{{ money(p.amount, p.currency) }}</td><td>{{ p.provider }}</td><td>{{ p.status }}</td></tr>
-{% else %}<tr><td colspan="5" class="muted">—</td></tr>{% endfor %}</table></div>
-</section>{% endblock %}
+{% endblock %}

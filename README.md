@@ -30,6 +30,16 @@ Pour chaque entreprise abonnée, africaine ou étrangère, la plateforme ne gard
 
 > 📘 **Mettre la plateforme en service :** suivez [docs/MISE_EN_SERVICE.md](docs/MISE_EN_SERVICE.md), pas à pas.
 > 🔐 **Sécurité :** [SECURITY.md](SECURITY.md).
+> 🏷️ **Marque blanche :** [docs/MARQUE_BLANCHE.md](docs/MARQUE_BLANCHE.md).
+> 🔎 **Dernier audit :** [docs/AUDIT.md](docs/AUDIT.md).
+
+## Aperçu
+
+| Accueil | Tableau de bord |
+|---|---|
+| ![Page d'accueil](docs/captures/accueil.png) | ![Tableau de bord](docs/captures/tableau-de-bord.png) |
+| **Fiche d'un appel d'offres** | **Marque blanche : réglage du thème** |
+| ![Fiche](docs/captures/fiche-appel-offres.png) | ![Console des marques](docs/captures/marque-theme.png) |
 
 ## Ouverture internationale
 
@@ -85,6 +95,7 @@ Browser-Use et DeerFlow sont tous deux sous licence MIT et utilisés comme moteu
 | **Backend + API** | `app/` (FastAPI, PostgreSQL, Redis) | Veille, analyse, rapprochement, envoi, paiements, API web et mobile |
 | **Portail client** | `app/templates/` (FR/EN) | Inscription, tableau de bord, fiches d'appels d'offres, profil, partenaires, abonnement, sécurité du compte |
 | **Console d'administration** | `/admin` (`app/admin.py`) | Indicateurs, entreprises (formule, prolongation, suspension), utilisateurs (2FA, sessions), appels d'offres, sources et veille, paiements, partenariats, journal d'audit |
+| **Marque blanche** | `/admin/marques` (`app/branding.py`, `app/admin_brands.py`) | Une version de la plateforme par partenaire : domaine, thème, logo, textes, tarifs, e-mails, mentions légales, paiements Stripe propres, commission, administrateurs, application mobile — [guide](docs/MARQUE_BLANCHE.md) |
 | **Application mobile** | `mobile/` (Expo, Android et iOS) | Alertes push, liste et fiches des appels d'offres, suivi des candidatures |
 | **Exploitation** | `install.sh`, `deploy/`, `.github/workflows/` | Installation en une commande, `opportora`, déploiement continu avec retour arrière, sauvegardes chiffrées |
 

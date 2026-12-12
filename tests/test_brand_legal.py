@@ -15,7 +15,7 @@ def test_brand_highlights_gold():
     assert brand_parts("Opportora", "") == ("Opportora", "", "")
     with TestClient(app) as c:
         html = c.get("/").text
-        assert 'class="brand"' in html and "Opp<span>or</span>tora" in html
+        assert 'class="logo"' in html and 'Opp<span class="acc">or</span>tora' in html
         assert "OPTIMIUM NEXUS LLC" in html and "/static/favicon.svg" in html
         assert c.get("/static/favicon.svg").status_code == 200
 

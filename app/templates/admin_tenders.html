@@ -1,7 +1,11 @@
-{% extends "base.html" %}{% block title %}Appels d’offres — Administration{% endblock %}
-{% block content %}<section><h2>Appels d’offres</h2>{% include "_admin_nav.html" %}
-<form method="get" class="grid g3" style="max-width:720px"><input name="q" value="{{ q }}" placeholder="Mot de l’objet"><input name="country" value="{{ country }}" placeholder="Code pays"><button class="btn ghost">Filtrer</button></form>
-<table><tr><th>#</th><th>Objet</th><th>Pays</th><th>Source</th><th>Limite</th><th>Ouverture</th><th>Analyse</th></tr>
-{% for t_ in tenders %}<tr><td>{{ t_.id }}</td><td><a href="/app/ao/{{ t_.id }}">{{ t_.title[:110] }}</a></td><td>{{ t_.country }}</td><td>{{ t_.source_id }}</td>
-<td>{{ t_.deadline.strftime('%d/%m/%Y') if t_.deadline else '—' }}</td><td>{{ {True:'internationale', False:'nationale'}.get(t_.international, 'à vérifier') }}</td><td>{{ t_.analysis_engine }}</td></tr>{% endfor %}</table>
-</section>{% endblock %}
+{% extends "layout_app.html" %}
+{% block title %}Appels d’offres — Administration{% endblock %}
+{% block content %}
+<header class="page-head"><div><h1>Appels d’offres</h1><p>Les 200 derniers avis collectés.</p></div>
+<form method="get" class="filters" role="search"><label class="sr-only" for="q">Objet</label><input id="q" name="q" value="{{ q }}" placeholder="Mot de l’objet" style="width:220px">
+<label class="sr-only" for="country">Pays</label><input id="country" name="country" value="{{ country }}" placeholder="Code pays" style="width:110px"><button class="btn secondary small">Filtrer</button></form></header>
+<div class="table-wrap"><table><thead><tr><th>Objet</th><th>Pays</th><th>Source</th><th>Limite</th><th>Ouverture</th><th>Analyse</th></tr></thead><tbody>
+{% for t_ in tenders %}<tr><td><a href="/app/ao/{{ t_.id }}">{{ t_.title|truncate(110) }}</a></td><td>{{ t_.country }}</td><td class="small">{{ t_.source_id }}</td>
+<td class="num">{{ t_.deadline.strftime('%d/%m/%Y') if t_.deadline else '—' }}</td><td>{{ {True:'internationale', False:'nationale'}.get(t_.international, 'à vérifier') }}</td><td class="small">{{ t_.analysis_engine }}</td></tr>
+{% else %}<tr><td colspan="6" class="muted">Aucun avis.</td></tr>{% endfor %}</tbody></table></div>
+{% endblock %}

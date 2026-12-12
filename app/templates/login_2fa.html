@@ -1,11 +1,15 @@
-{% extends "base.html" %}
+{% extends "layout_public.html" %}
+{% from "_macros.html" import csrf_field with context %}
+{% block page_class %}narrow{% endblock %}
 {% block content %}
-<div class="narrow card"><h2>{{ t('twofa_title') }}</h2>
-{% if error %}<div class="alert err">{{ error }}</div>{% endif %}
-<p class="muted">{{ t('twofa_prompt') }}</p>
-<form method="post" action="/connexion/2fa">
-  <input type="hidden" name="csrf_token" value="{{ csrf }}">
-  <div class="row"><label>{{ t('twofa_code') }}</label><input name="code" inputmode="numeric" pattern="[0-9 ]{6,7}" autocomplete="one-time-code" required autofocus></div>
-  <button class="btn">{{ t('login_btn') }}</button>
-</form></div>
+<div class="auth">
+  <h1>{{ t('twofa_title') }}</h1>
+  {% if error %}<div class="notice error" role="alert"><p>{{ error }}</p></div>{% endif %}
+  <p class="muted">{{ t('twofa_prompt') }}</p>
+  <form method="post" action="/connexion/2fa">
+    {{ csrf_field() }}
+    <div class="field"><label for="code">{{ t('twofa_code') }}</label><input id="code" name="code" inputmode="numeric" pattern="[0-9 ]{6,7}" autocomplete="one-time-code" required autofocus class="num"></div>
+    <button class="btn wide" type="submit">{{ t('login_btn') }}</button>
+  </form>
+</div>
 {% endblock %}

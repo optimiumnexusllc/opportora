@@ -11,10 +11,11 @@ from sqlalchemy.orm import Session
 
 from . import auth, billing
 from .config import get_settings
+from .countries import COUNTRIES
 from .db import get_db
 from .engines.base import load_sources
 from .fx import to_usd
-from .models import AuditLog, Company, Match, PartnerRequest, Payment, Run, Subscription, Tender, User
+from .models import AuditLog, Brand, Company, Match, PartnerRequest, Payment, Run, Subscription, Tender, User
 from .security import audit, csrf_protect
 
 router = APIRouter(prefix="/admin", include_in_schema=False)
@@ -56,7 +57,8 @@ def overview(request: Request, user: User = Depends(admin_web), db: Session = De
     mrr_usd = sum(to_usd(a, c) or 0 for a, c in paid_30)
     kpis = {
         "companies": db.scalar(select(func.count(Company.id))),
-        "foreign": db.scalar(select(func.count(Company.id)).where(Company.currency.in_(["EUR", "USD", "GBP", "CAD", "CHF"]))),
+        "foreign": db.scalar(select(func.count(Company.id)).where(Company.country.not_in(list(COUNTRIES)))),
+        "brands": db.scalar(select(func.count(Brand.id))),
         "active_paid": db.scalar(select(func.count(Subscription.id)).where(Subscription.status == "active",
                                                                            Subscription.current_period_end > now)),
         "trials": db.scalar(select(func.count(Subscription.id)).where(Subscription.status == "trial",

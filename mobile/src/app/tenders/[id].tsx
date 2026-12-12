@@ -1,14 +1,20 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { api, type Tender } from '../../lib/api';
 import { date, money } from '../../lib/format';
 import { t } from '../../lib/i18n';
-import { colors } from '../../lib/theme';
+import { useTheme, type Palette } from '../../lib/theme';
+
+function useStyles() {
+  const { colors } = useTheme();
+  return { colors, s: useMemo(() => styles(colors), [colors]) };
+}
 
 export default function TenderDetail() {
+  const { colors, s } = useStyles();
   const { id } = useLocalSearchParams<{ id: string }>();
   const [tender, setTender] = useState<Tender | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -25,7 +31,7 @@ export default function TenderDetail() {
   };
 
   if (error) return <Text style={s.empty}>{error}</Text>;
-  if (!tender) return <ActivityIndicator style={{ marginTop: 40 }} color={colors.green} />;
+  if (!tender) return <ActivityIndicator style={{ marginTop: 40 }} color={colors.primary} />;
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
@@ -64,6 +70,7 @@ export default function TenderDetail() {
 }
 
 function Kpi({ label, value }: { label: string; value: string }) {
+  const { s } = useStyles();
   return (
     <View style={s.kpi}>
       <Text style={s.meta}>{label}</Text>
@@ -73,25 +80,26 @@ function Kpi({ label, value }: { label: string; value: string }) {
 }
 
 function Btn({ label, onPress, gold, ghost, active }: { label: string; onPress: () => void; gold?: boolean; ghost?: boolean; active?: boolean }) {
-  const bg = ghost ? 'transparent' : gold ? colors.gold : colors.green;
+  const { colors, s } = useStyles();
+  const bg = ghost ? 'transparent' : gold ? colors.accent : colors.primary;
   return (
     <Pressable onPress={onPress} style={[s.btn, { backgroundColor: bg, borderWidth: ghost ? 1.5 : 0, opacity: active ? 0.6 : 1 }]}>
-      <Text style={[s.btnText, ghost && { color: colors.green }]}>{active ? `✓ ${label}` : label}</Text>
+      <Text style={[s.btnText, { color: ghost ? colors.primary : gold ? '#FFFFFF' : colors.onPrimary }]}>{active ? `✓ ${label}` : label}</Text>
     </Pressable>
   );
 }
 
-const s = StyleSheet.create({
+const styles = (colors: Palette) => StyleSheet.create({
   h1: { fontSize: 20, fontWeight: '700', color: colors.ink, marginBottom: 6 },
   h2: { fontSize: 16, fontWeight: '700', color: colors.ink, marginBottom: 8 },
   meta: { color: colors.muted, fontSize: 13 },
   body: { color: colors.ink, fontSize: 15, lineHeight: 22, marginBottom: 4 },
   row: { flexDirection: 'row', gap: 8, marginVertical: 12 },
-  kpi: { flex: 1, backgroundColor: colors.card, borderColor: colors.line, borderWidth: 1, borderRadius: 10, padding: 10 },
+  kpi: { flex: 1, backgroundColor: colors.card, borderColor: colors.line, borderWidth: 1, borderRadius: colors.radius + 2, padding: 10 },
   kpiValue: { fontSize: 15, fontWeight: '800', color: colors.ink, marginTop: 2 },
-  card: { backgroundColor: colors.card, borderColor: colors.line, borderWidth: 1, borderRadius: 10, padding: 14, marginBottom: 12 },
-  link: { color: colors.green, fontWeight: '700', marginTop: 8 },
-  btn: { borderRadius: 8, padding: 14, alignItems: 'center', borderColor: colors.green },
+  card: { backgroundColor: colors.card, borderColor: colors.line, borderWidth: 1, borderRadius: colors.radius + 2, padding: 14, marginBottom: 12 },
+  link: { color: colors.primary, fontWeight: '700', marginTop: 8 },
+  btn: { borderRadius: colors.radius, padding: 14, alignItems: 'center', borderColor: colors.primary },
   btnText: { color: '#fff', fontWeight: '700' },
   empty: { textAlign: 'center', color: colors.muted, marginTop: 40 },
 });

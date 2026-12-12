@@ -1,0 +1,11 @@
+{% extends "layout_public.html" %}
+{% block title %}{{ t('error_' ~ code ~ '_t') }} — {{ brand.name }}{% endblock %}
+{% block content %}
+<div class="error-page" style="margin-top:0">
+  <p class="code">{{ t('error_code', code=code) }}</p>
+  <h1>{{ t('error_' ~ code ~ '_t') }}</h1>
+  <p>{{ t('error_' ~ code) }}</p>
+  <div class="actions"><a class="btn" href="{{ '/app' if user else '/' }}">{{ t('back_space') if user else t('back_home') }}</a>
+  <a class="btn secondary" href="mailto:{{ brand.cfg.content.support_email }}">{{ t('contact_support') }}</a></div>
+</div>
+{% endblock %}

@@ -1,16 +1,18 @@
-{% extends "base.html" %}
+{% extends "layout_app.html" %}
+{% block title %}{{ t('nav_partners') }} — {{ brand.name }}{% endblock %}
 {% block content %}
-<section><h2>{{ t('nav_partners') }}</h2>
-{% if not company.open_to_partnership %}<div class="alert warn">{{ t('partnership_optin') }} — <a href="/app/profil">{{ t('nav_profile') }}</a></div>{% endif %}
-<h3>{{ t('requests_received') }}</h3>
-<table><tr><th>{{ t('date') }}</th><th>{{ t('from') }}</th><th>{{ t('tender') }}</th><th>Message</th></tr>
-{% for r in received %}<tr><td>{{ r.created_at.strftime('%d/%m/%Y') }}</td><td>{{ r.from_company.name }} ({{ country_name(r.from_company.country, lang) }})<br><span class="meta">{{ r.from_company.notify_email }}{% if r.from_company.website %} · {{ r.from_company.website }}{% endif %}</span></td>
-<td>{% if r.tender_id %}<a href="/app/ao/{{ r.tender_id }}">#{{ r.tender_id }}</a>{% endif %}</td><td>{{ r.message }}</td></tr>
-{% else %}<tr><td colspan="4" class="muted">—</td></tr>{% endfor %}</table>
-<h3>{{ t('requests_sent') }}</h3>
-<table><tr><th>{{ t('date') }}</th><th>{{ t('to') }}</th><th>{{ t('tender') }}</th><th>{{ t('status') }}</th></tr>
-{% for r in sent %}<tr><td>{{ r.created_at.strftime('%d/%m/%Y') }}</td><td>{{ r.to_company.name }} ({{ country_name(r.to_company.country, lang) }})</td>
-<td>{% if r.tender_id %}<a href="/app/ao/{{ r.tender_id }}">#{{ r.tender_id }}</a>{% endif %}</td><td>{{ r.status }}</td></tr>
-{% else %}<tr><td colspan="4" class="muted">—</td></tr>{% endfor %}</table>
-</section>
+<header class="page-head"><div><h1>{{ t('nav_partners') }}</h1><p>{{ t('partners_sub') }}</p></div></header>
+{% if not company.open_to_partnership %}<div class="notice warn"><p>{{ t('partners_not_listed') }} <a href="/app/profil">{{ t('nav_profile') }}</a></p></div>{% endif %}
+<h2 style="font-size:18px">{{ t('requests_received') }}</h2>
+<div class="table-wrap" style="margin-bottom:32px"><table>
+<thead><tr><th>{{ t('date') }}</th><th>{{ t('from') }}</th><th>{{ t('tender') }}</th><th>{{ t('message') }}</th></tr></thead><tbody>
+{% for r in received %}<tr><td class="num nowrap">{{ r.created_at.strftime('%d/%m/%Y') }}</td><td><strong>{{ r.from_company.name }}</strong><br><span class="muted small">{{ country_name(r.from_company.country, lang) }} — <a href="mailto:{{ r.from_company.notify_email }}">{{ r.from_company.notify_email }}</a>{% if r.from_company.website %} — {{ r.from_company.website }}{% endif %}</span></td>
+<td>{% if r.tender %}<a href="/app/ao/{{ r.tender_id }}">{{ r.tender.title|truncate(60) }}</a>{% else %}—{% endif %}</td><td>{{ r.message or '—' }}</td></tr>
+{% else %}<tr><td colspan="4" class="muted">{{ t('none_received') }}</td></tr>{% endfor %}</tbody></table></div>
+<h2 style="font-size:18px">{{ t('requests_sent') }}</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>{{ t('date') }}</th><th>{{ t('to') }}</th><th>{{ t('tender') }}</th><th>{{ t('status') }}</th></tr></thead><tbody>
+{% for r in sent %}<tr><td class="num nowrap">{{ r.created_at.strftime('%d/%m/%Y') }}</td><td><strong>{{ r.to_company.name }}</strong><br><span class="muted small">{{ country_name(r.to_company.country, lang) }}</span></td>
+<td>{% if r.tender %}<a href="/app/ao/{{ r.tender_id }}">{{ r.tender.title|truncate(60) }}</a>{% else %}—{% endif %}</td><td>{{ t('req_' ~ r.status) }}</td></tr>
+{% else %}<tr><td colspan="4" class="muted">{{ t('none_sent') }}</td></tr>{% endfor %}</tbody></table></div>
 {% endblock %}

@@ -1,9 +1,13 @@
-{% extends "base.html" %}{% block title %}Entreprises — Administration{% endblock %}
-{% block content %}<section><h2>Entreprises</h2>{% include "_admin_nav.html" %}
-<form method="get" class="row" style="max-width:480px"><input name="q" value="{{ q }}" placeholder="Nom, e-mail ou code pays (CI, FR…)"></form>
-<table><tr><th>#</th><th>Entreprise</th><th>Pays</th><th>Formule</th><th>Jusqu’au</th><th>État</th></tr>
-{% for c in companies %}<tr><td>{{ c.id }}</td><td><a href="/admin/entreprises/{{ c.id }}">{{ c.name }}</a><div class="meta">{{ c.notify_email }}</div></td>
-<td>{{ country_name(c.country, lang) }}</td><td>{{ c.subscription.plan if c.subscription else '—' }} ({{ c.subscription.status if c.subscription else '' }})</td>
-<td>{{ c.subscription.current_period_end.strftime('%d/%m/%Y') if c.subscription else '' }}</td>
-<td>{% if c.suspended %}<span class="pill gold">suspendue</span>{% else %}<span class="pill">active</span>{% endif %}</td></tr>{% endfor %}</table>
-</section>{% endblock %}
+{% extends "layout_app.html" %}
+{% block title %}Entreprises — Administration{% endblock %}
+{% block content %}
+<header class="page-head"><div><h1>Entreprises</h1><p>{{ companies|length }} affichées.</p></div>
+<form method="get" role="search" style="min-width:300px"><label class="sr-only" for="q">Rechercher</label><input id="q" type="search" name="q" value="{{ q }}" placeholder="Nom, e-mail ou code pays (CI, FR…)"></form></header>
+<div class="table-wrap"><table><thead><tr><th>Entreprise</th><th>Pays</th><th>Marque</th><th>Formule</th><th>Échéance</th><th>État</th></tr></thead><tbody>
+{% for c in companies %}<tr><td><a href="/admin/entreprises/{{ c.id }}"><strong>{{ c.name }}</strong></a><br><span class="muted small">{{ c.notify_email }}</span></td>
+<td>{{ country_name(c.country, lang) }}</td><td>{{ c.brand.name if c.brand else '—' }}</td>
+<td>{{ c.subscription.plan if c.subscription else '—' }}{% if c.subscription and c.subscription.status == 'trial' %} <span class="tag plain">essai</span>{% endif %}</td>
+<td class="num">{{ c.subscription.current_period_end.strftime('%d/%m/%Y') if c.subscription else '' }}</td>
+<td>{% if c.suspended %}<span class="tag red">suspendue</span>{% else %}<span class="tag">active</span>{% endif %}</td></tr>
+{% else %}<tr><td colspan="6" class="muted">Aucune entreprise.</td></tr>{% endfor %}</tbody></table></div>
+{% endblock %}

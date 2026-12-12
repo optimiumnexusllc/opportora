@@ -2,26 +2,37 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 
 import { AuthProvider } from '../lib/auth';
-import { colors } from '../lib/theme';
+import { ThemeProvider, useTheme } from '../lib/theme';
 
-export default function RootLayout() {
+function Screens() {
+  const { colors, brand } = useTheme();
   return (
-    <AuthProvider>
+    <>
       <StatusBar style="dark" />
       <Stack
         screenOptions={{
           headerStyle: { backgroundColor: colors.card },
-          headerTintColor: colors.green,
+          headerTintColor: colors.primary,
           headerTitleStyle: { color: colors.ink },
           contentStyle: { backgroundColor: colors.paper },
         }}
       >
         <Stack.Screen name="index" options={{ headerShown: false }} />
         <Stack.Screen name="login" options={{ headerShown: false }} />
-        <Stack.Screen name="tenders/index" options={{ title: 'Opportora' }} />
+        <Stack.Screen name="tenders/index" options={{ title: brand.name }} />
         <Stack.Screen name="tenders/[id]" options={{ title: '' }} />
         <Stack.Screen name="account" options={{ title: '' }} />
       </Stack>
-    </AuthProvider>
+    </>
+  );
+}
+
+export default function RootLayout() {
+  return (
+    <ThemeProvider>
+      <AuthProvider>
+        <Screens />
+      </AuthProvider>
+    </ThemeProvider>
   );
 }

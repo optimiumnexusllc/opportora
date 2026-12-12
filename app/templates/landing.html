@@ -1,39 +1,94 @@
-{% extends "base.html" %}
+{% extends "layout_public.html" %}
 {% block content %}
-<div class="hero">
-  <p class="eyebrow">{{ settings.tagline_fr if lang == 'fr' else settings.tagline_en }}</p>
-  <h1>{{ t('hero_title') }}</h1>
-  <p>{{ t('hero_text', app=settings.app_name) }}</p>
-  <p><a class="btn gold" href="/inscription">{{ t('cta_try', days=settings.trial_days) }}</a> &nbsp; <a class="btn ghost" href="#comment">{{ t('how') }}</a></p>
-</div>
-<section class="stats grid g3">
-  <div class="card"><div class="price">54</div>{{ 'pays africains' if lang == 'fr' else 'African countries' }}</div>
-  <div class="card"><div class="price">70+</div>{{ 'portails et bailleurs surveillés' if lang == 'fr' else 'portals and donors monitored' }}</div>
-  <div class="card"><div class="price">06:07</div>{{ 'chaque matin, GMT' if lang == 'fr' else 'every morning, GMT' }}</div>
-</section>
-<section class="card" style="border-left:4px solid var(--gold)">
-  <h2 style="margin-top:0">{{ t('intl_title') }}</h2>
-  <p>{{ t('intl_text') }}</p>
-  <a class="btn" href="/inscription">{{ t('cta_trial') }}</a>
-</section>
-<section id="comment"><h2>{{ t('how') }}</h2>
-<div class="grid g3">
-  <div class="card"><h3>{{ t('how1_t') }}</h3><p>{{ t('how1') }}</p></div>
-  <div class="card"><h3>{{ t('how2_t') }}</h3><p>{{ t('how2') }}</p></div>
-  <div class="card"><h3>{{ t('how3_t') }}</h3><p>{{ t('how3') }}</p></div>
-</div></section>
-<section id="tarifs"><h2>{{ t('pricing_title') }}</h2>
-<div class="grid g3">
-{% for p in PLANS.values() %}
-  <div class="card plan {% if p.code == 'pro' %}featured{% endif %}">
-    <h3>{{ p.name }}</h3>
-    <div class="price">{{ "{:,}".format(p.price_fcfa).replace(",", " ") }} <small>FCFA {{ t('per_month') }}</small></div>
-    <div class="muted">≈ {{ p.price_usd }} USD · {{ p.price_eur }} EUR {{ t('per_month') }}</div>
-    <ul class="ticks">{% for f in (p.features if lang == 'fr' else p.features_en) %}<li>{{ f }}</li>{% endfor %}</ul>
-    <a class="btn {% if p.code != 'pro' %}ghost{% endif %}" href="/inscription">{{ t('start') }}</a>
+{% if request.query_params.get('compte') == 'supprime' %}<div class="notice" role="status"><p>{{ t('account_deleted') }}</p></div>{% endif %}
+
+<section class="hero">
+  <div>
+    <h1>{{ B('content', 'hero_title') }}</h1>
+    <p class="lede">{{ B('content', 'hero_text') }}</p>
+    <div class="actions">
+      {% if brand.cfg.features.signup_open %}<a class="btn" href="/inscription">{{ t('cta_try', days=brand.cfg.pricing.trial_days) if brand.cfg.pricing.trial_days else t('cta_trial') }}</a>{% endif %}
+      <a class="btn secondary" href="#fonctionnement">{{ t('how') }}</a>
+    </div>
+    {% if brand.cfg.pricing.trial_days and brand.cfg.features.signup_open %}<p class="fine">{{ t('trial_fine') }}</p>{% endif %}
   </div>
-{% endfor %}
-</div>
-<p class="muted">{{ t('pay_note') }}</p>
+
+  {# La pièce maîtresse : un avis d'appel d'offres tel que le client le reçoit chaque matin #}
+  <article class="avis" aria-label="{{ t('sample_notice') }}">
+    {% if brand.cfg.features.international %}<div class="seal" aria-hidden="true">{{ t('seal_open') }}</div>{% endif %}
+    <div class="ref"><span>{{ t('sample_ref') }}</span><span>{{ t('relevance') }} 92/100</span></div>
+    <h3>{{ t('sample_title') }}</h3>
+    <dl>
+      <dt>{{ t('buyer') }}</dt><dd>{{ t('sample_buyer') }}</dd>
+      <dt>{{ t('amount') }}</dt><dd class="num">≈ 412 000 000 FCFA</dd>
+    </dl>
+    <div class="countdown"><b>J-18</b><span class="muted">{{ t('sample_deadline') }}</span></div>
+    <ol>
+      <li class="done">{{ t('sample_doc1') }}</li>
+      <li class="done">{{ t('sample_doc2') }}</li>
+      <li>{{ t('sample_doc3') }}</li>
+      <li>{{ t('sample_doc4') }}</li>
+    </ol>
+  </article>
 </section>
+
+<section class="band" id="fonctionnement">
+  <h2>{{ t('how') }}</h2>
+  <p class="sub">{{ t('how_sub') }}</p>
+  <ol class="steps">
+    <li><h3>{{ t('how1_t') }}</h3><p>{{ t('how1') }}</p></li>
+    <li><h3>{{ t('how2_t') }}</h3><p>{{ t('how2') }}</p></li>
+    <li><h3>{{ t('how3_t') }}</h3><p>{{ t('how3') }}</p></li>
+  </ol>
+</section>
+
+<section class="band split">
+  <div>
+    <h2>{{ t('for_smes_t') }}</h2>
+    <p>{{ t('for_smes') }}</p>
+  </div>
+  {% if brand.cfg.features.international %}
+  <div>
+    <h2>{{ t('intl_title') }}</h2>
+    <p>{{ t('intl_text') }}</p>
+  </div>
+  {% endif %}
+</section>
+
+<section class="band" id="couverture">
+  <h2>{{ t('coverage_t') }}</h2>
+  <p class="sub">{{ t('coverage_sub') }}</p>
+  <div class="coverage">
+    {% for rcode, rname in REGIONS.items() %}
+      {% set names = [] %}{% for c in COUNTRIES.values()|sort(attribute=lang) if c.region == rcode and brand.allows_country(c.code) %}{% set _ = names.append(c[lang]) %}{% endfor %}
+      {% if names %}<div><strong>{{ rname }}</strong><span>{{ names|join(', ') }}</span></div>{% endif %}
+    {% endfor %}
+    <div><strong>{{ t('donors') }}</strong><span>{{ t('donors_list') }}</span></div>
+  </div>
+</section>
+
+{% if brand.cfg.features.show_pricing %}
+{% set plans = resolved_plans(brand, lang) %}
+<section class="band" id="tarifs">
+  <h2>{{ t('pricing_title') }}</h2>
+  <p class="sub">{{ t('pricing_sub') }}</p>
+  <div class="table-wrap" style="border:0">
+  <table class="pricing">
+    <thead><tr>{% for p in plans %}<th scope="col" class="{{ 'pick' if p.code == 'pro' }}">{{ p.name }}{% if p.code == 'pro' %} <span class="tag gold">{{ t('most_chosen') }}</span>{% endif %}</th>{% endfor %}</tr></thead>
+    <tbody>
+      <tr>{% for p in plans %}<td class="{{ 'pick' if p.code == 'pro' }}"><div class="amount">{{ "{:,}".format(p.price_fcfa).replace(",", " ") }} <small>FCFA {{ t('per_month') }}</small></div><div class="muted small num">{{ p.price_usd }} USD · {{ p.price_eur }} EUR</div></td>{% endfor %}</tr>
+      <tr>{% for p in plans %}<td class="{{ 'pick' if p.code == 'pro' }}"><ul>{% for f in (p.features if lang == 'fr' else p.features_en) %}<li>{{ f }}</li>{% endfor %}</ul></td>{% endfor %}</tr>
+      {% if brand.cfg.features.signup_open %}<tr>{% for p in plans %}<td class="{{ 'pick' if p.code == 'pro' }}"><a class="btn {{ '' if p.code == 'pro' else 'secondary' }} wide" href="/inscription">{{ t('start') }}</a></td>{% endfor %}</tr>{% endif %}
+    </tbody>
+  </table>
+  </div>
+  <div class="pricing-mobile">
+    {% for p in plans %}<div class="plan {{ 'current' if p.code == 'pro' }}"><h3>{{ p.name }}</h3>
+      <div class="amount">{{ "{:,}".format(p.price_fcfa).replace(",", " ") }} <small class="muted">FCFA {{ t('per_month') }}</small></div>
+      <ul>{% for f in (p.features if lang == 'fr' else p.features_en) %}<li>{{ f }}</li>{% endfor %}</ul>
+      {% if brand.cfg.features.signup_open %}<a class="btn {{ '' if p.code == 'pro' else 'secondary' }}" href="/inscription">{{ t('start') }}</a>{% endif %}</div>{% endfor %}
+  </div>
+  <p class="muted small" style="margin-top:16px">{{ t('pay_note') }}</p>
+</section>
+{% endif %}
 {% endblock %}

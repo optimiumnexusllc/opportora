@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, LargeBinary, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base
@@ -11,6 +11,53 @@ from .db import Base
 
 def now() -> datetime:
     return datetime.now(UTC)
+
+
+class Brand(Base):
+    """Marque blanche : une instance de la plateforme aux couleurs d'un partenaire (chambre de commerce,
+    banque, cabinet, association professionnelle…), sur son propre domaine. La marque par défaut est Opportora."""
+
+    __tablename__ = "brands"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    slug: Mapped[str] = mapped_column(String(40), unique=True, index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    status: Mapped[str] = mapped_column(String(20), default="active")  # active | suspended
+    is_default: Mapped[bool] = mapped_column(Boolean, default=False)
+    config: Mapped[dict] = mapped_column(JSON, default=dict)  # validé par branding.BrandConfig
+    version: Mapped[int] = mapped_column(Integer, default=1)  # change à chaque modification (cache des feuilles de style)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+    domains: Mapped[list[BrandDomain]] = relationship(back_populates="brand", cascade="all, delete-orphan")
+
+
+class BrandDomain(Base):
+    """Domaine personnalisé d'une marque (ex. veille.cci.ci). Vérifié par un enregistrement DNS TXT."""
+
+    __tablename__ = "brand_domains"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    brand_id: Mapped[int] = mapped_column(ForeignKey("brands.id", ondelete="CASCADE"), index=True)
+    domain: Mapped[str] = mapped_column(String(253), unique=True, index=True)
+    token: Mapped[str] = mapped_column(String(64))
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_check_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error: Mapped[str] = mapped_column(String(300), default="")
+    brand: Mapped[Brand] = relationship(back_populates="domains")
+
+
+class BrandAsset(Base):
+    """Logo, favicon et image de partage d'une marque, ré-encodés côté serveur (aucun SVG accepté)."""
+
+    __tablename__ = "brand_assets"
+    __table_args__ = (UniqueConstraint("brand_id", "kind", name="uq_brand_assets_brand_kind"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    brand_id: Mapped[int] = mapped_column(ForeignKey("brands.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(20))  # logo | logo_dark | favicon | og
+    mime: Mapped[str] = mapped_column(String(40))
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+    sha: Mapped[str] = mapped_column(String(64))
+    width: Mapped[int] = mapped_column(Integer, default=0)
+    height: Mapped[int] = mapped_column(Integer, default=0)
 
 
 class Company(Base):
@@ -36,6 +83,8 @@ class Company(Base):
     partnership_offer: Mapped[str] = mapped_column(Text, default="")  # ce que l'entreprise apporte / recherche
     website: Mapped[str] = mapped_column(String(300), default="")
     suspended: Mapped[bool] = mapped_column(Boolean, default=False)  # bloqué par l'administrateur
+    brand_id: Mapped[int | None] = mapped_column(ForeignKey("brands.id"), nullable=True, index=True)
+    accepted_terms_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     @property
     def is_foreign(self) -> bool:
@@ -50,6 +99,7 @@ class Company(Base):
 
     users: Mapped[list[User]] = relationship(back_populates="company")
     subscription: Mapped[Subscription | None] = relationship(back_populates="company", uselist=False)
+    brand: Mapped[Brand | None] = relationship()
 
 
 class User(Base):
@@ -67,6 +117,7 @@ class User(Base):
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     password_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     company: Mapped[Company] = relationship(back_populates="users")
+    brand_admin_id: Mapped[int | None] = mapped_column(ForeignKey("brands.id"), nullable=True)  # administre cette marque
 
 
 class Subscription(Base):
@@ -75,6 +126,7 @@ class Subscription(Base):
     company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"), unique=True)
     plan: Mapped[str] = mapped_column(String(30), default="essentiel")
     status: Mapped[str] = mapped_column(String(20), default="trial")  # trial|active|past_due|cancelled
+    reminder_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     current_period_end: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     company: Mapped[Company] = relationship(back_populates="subscription")
 
@@ -88,8 +140,11 @@ class Payment(Base):
     amount: Mapped[int] = mapped_column(Integer)
     currency: Mapped[str] = mapped_column(String(3))
     provider: Mapped[str] = mapped_column(String(20), default="cinetpay")
+    brand_id: Mapped[int | None] = mapped_column(ForeignKey("brands.id"), nullable=True, index=True)
+    commission_pct: Mapped[float] = mapped_column(Float, default=0.0)  # part reversée à la plateforme (marque blanche)
     status: Mapped[str] = mapped_column(String(20), default="pending")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    brand: Mapped[Brand | None] = relationship()
 
 
 class Tender(Base):
@@ -142,6 +197,9 @@ class Match(Base):
     reasons: Mapped[list] = mapped_column(JSON, default=list)
     delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     status: Mapped[str] = mapped_column(String(20), default="new")  # new|saved|applied|dismissed
+    checklist_done: Mapped[list] = mapped_column(JSON, default=list)  # index des pièces déjà prêtes
+    reminded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=now, nullable=True)
     tender: Mapped[Tender] = relationship()
 
 
@@ -159,6 +217,7 @@ class PartnerRequest(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     from_company: Mapped[Company] = relationship(foreign_keys=[from_company_id])
     to_company: Mapped[Company] = relationship(foreign_keys=[to_company_id])
+    tender: Mapped[Tender | None] = relationship()
 
 
 class RefreshToken(Base):

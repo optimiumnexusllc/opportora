@@ -109,6 +109,14 @@ opportora veille bceao     # lance une veille sur une source
    - Politique de confidentialité à indiquer : `https://opportora.com/confidentialite`.
    - Suppression de compte : depuis la page Sécurité du site.
 
+## 11 bis. Marques blanches (facultatif)
+1. Console **Administration › Marques** : créez la marque du partenaire, réglez son thème, ses textes, ses tarifs et ses mentions légales.
+2. Onglet **Domaines** : ajoutez son domaine, faites créer chez son registraire le CNAME vers votre domaine et l'enregistrement TXT affiché, puis cliquez sur **Vérifier**. Le certificat HTTPS est émis à la première visite.
+3. Onglet **Administrateurs** : confiez la marque au compte du partenaire (double authentification obligatoire).
+4. Pour une application mobile à son nom, ajoutez un profil dans `mobile/eas.json` (exemple : `marque-exemple`).
+
+Tout est détaillé dans [MARQUE_BLANCHE.md](MARQUE_BLANCHE.md).
+
 ## 12. Juridique et conformité (avant l'ouverture commerciale)
 - [ ] Faire relire les CGU, la politique de confidentialité et les mentions légales par un juriste (`app/templates/legal.html`).
 - [ ] Recherche d'antériorité puis dépôt de la marque **Opportora** : OAPI (17 pays africains), et OMPI (Madrid) pour l'international.
@@ -117,6 +125,7 @@ opportora veille bceao     # lance une veille sur une source
 - [ ] TVA européenne pour les clients particuliers de l'UE (guichet unique non-UE, proposé par Stripe Tax).
 - [ ] Vérifier les conditions d'utilisation de chaque portail surveillé.
 - [ ] Test d'intrusion externe.
+- [ ] Contrat de marque blanche type (licence, reversement, responsabilité des données, mentions légales du partenaire).
 
 ## 13. Exploitation au quotidien
 | Besoin | Commande (sur le serveur) |
