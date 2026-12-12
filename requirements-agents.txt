@@ -1,0 +1,2 @@
+# Moteur de navigation agentique (version exacte, volontairement épinglée)
+browser-use==1.0.12

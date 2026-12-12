@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}{{ settings.app_name }} — {{ t('tagline') }}{% endblock %}</title>
+<meta name="description" content="{{ t('tagline') }}">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="/">Sika<span>Tenders</span></a>
+  <nav>
+    {% if user %}
+      <a href="/app">{{ t('nav_tenders') }}</a><a href="/app/profil">{{ t('nav_profile') }}</a><a href="/app/abonnement">{{ t('nav_billing') }}</a><a href="/deconnexion">{{ t('nav_logout') }}</a>
+    {% else %}
+      <a href="/#tarifs">{{ t('nav_pricing') }}</a><a href="/connexion">{{ t('nav_login') }}</a>
+      <a href="?lang={{ 'en' if lang == 'fr' else 'fr' }}">{{ 'EN' if lang == 'fr' else 'FR' }}</a>
+      <a class="btn" href="/inscription">{{ t('cta_trial') }}</a>
+    {% endif %}
+  </nav>
+</div></header>
+<main class="wrap">{% block content %}{% endblock %}</main>
+<footer><div class="wrap">© {{ settings.app_name }} — {{ t('footer') }}</div></footer>
+</body></html>

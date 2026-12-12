@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hero">
+  <h1>{{ t('hero_title') }}</h1>
+  <p>{{ t('hero_text', app=settings.app_name) }}</p>
+  <p><a class="btn gold" href="/inscription">{{ t('cta_try', days=settings.trial_days) }}</a> &nbsp; <a class="btn ghost" href="#comment">{{ t('how') }}</a></p>
+</div>
+<section class="stats grid g3">
+  <div class="card"><div class="price">54</div>{{ 'pays africains' if lang == 'fr' else 'African countries' }}</div>
+  <div class="card"><div class="price">70+</div>{{ 'portails et bailleurs surveillés' if lang == 'fr' else 'portals and donors monitored' }}</div>
+  <div class="card"><div class="price">06:07</div>{{ 'chaque matin, GMT' if lang == 'fr' else 'every morning, GMT' }}</div>
+</section>
+<section id="comment"><h2>{{ t('how') }}</h2>
+<div class="grid g3">
+  <div class="card"><h3>{{ t('how1_t') }}</h3><p>{{ t('how1') }}</p></div>
+  <div class="card"><h3>{{ t('how2_t') }}</h3><p>{{ t('how2') }}</p></div>
+  <div class="card"><h3>{{ t('how3_t') }}</h3><p>{{ t('how3') }}</p></div>
+</div></section>
+<section id="tarifs"><h2>{{ t('pricing_title') }}</h2>
+<div class="grid g3">
+{% for p in PLANS.values() %}
+  <div class="card plan {% if p.code == 'pro' %}featured{% endif %}">
+    <h3>{{ p.name }}</h3>
+    <div class="price">{{ "{:,}".format(p.price_fcfa).replace(",", " ") }} <small>FCFA {{ t('per_month') }}</small></div>
+    <div class="muted">≈ {{ p.price_usd }} USD {{ t('per_month') }}</div>
+    <ul class="ticks">{% for f in (p.features if lang == 'fr' else p.features_en) %}<li>{{ f }}</li>{% endfor %}</ul>
+    <a class="btn {% if p.code != 'pro' %}ghost{% endif %}" href="/inscription">{{ t('start') }}</a>
+  </div>
+{% endfor %}
+</div>
+<p class="muted">{{ t('pay_note') }}</p>
+</section>
+{% endblock %}

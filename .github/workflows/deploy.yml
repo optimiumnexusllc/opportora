@@ -1,0 +1,72 @@
+name: Déploiement
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency: {group: production, cancel-in-progress: false}
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    needs: ci
+    runs-on: ubuntu-latest
+    outputs:
+      image: ${{ steps.meta.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: meta
+        run: |
+          repo=$(echo "$IMAGE" | tr '[:upper:]' '[:lower:]')
+          echo "image=$repo:${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
+          echo "latest=$repo:latest" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with: {registry: ghcr.io, username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}"}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          build-args: GIT_SHA=${{ github.sha }}
+          tags: |
+            ${{ steps.meta.outputs.image }}
+            ${{ steps.meta.outputs.latest }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: {name: production, url: "https://${{ vars.SIKA_DOMAIN || 'sikatenders.com' }}"}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Clé SSH
+        run: |
+          install -m 700 -d ~/.ssh
+          echo "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -H "${{ secrets.VPS_HOST }}" >> ~/.ssh/known_hosts
+      - name: Envoi des fichiers d'exploitation
+        run: |
+          scp -q deploy/docker-compose.prod.yml deploy/Caddyfile ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}:/opt/sikatenders/
+          scp -q deploy/scripts/*.sh ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}:/opt/sikatenders/scripts/
+      - name: Déploiement (avec retour arrière automatique)
+        run: |
+          ssh ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }} bash -se <<SSH
+          set -e
+          cd /opt/sikatenders && chmod +x scripts/*.sh
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          ./scripts/deploy.sh "${{ needs.build.outputs.image }}"
+          docker logout ghcr.io
+          SSH
+      - name: Contrôle public
+        if: ${{ vars.SIKA_DOMAIN != '' }}
+        run: curl -fsS --retry 10 --retry-delay 6 --retry-all-errors "https://${{ vars.SIKA_DOMAIN }}/health"

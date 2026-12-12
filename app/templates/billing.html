@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block content %}
+<section><h2>{{ t('nav_billing') }}</h2>
+<div class="card">{{ t('current_plan') }} : <strong>{{ PLANS[sub.plan].name }}</strong> ({{ t('trial') if sub.status == 'trial' else sub.status }})
+ — {{ t('valid_until') if active else t('expired_since') }} {{ sub.current_period_end.strftime('%d/%m/%Y') }}</div>
+<div class="grid g3" style="margin-top:18px">
+{% for p in PLANS.values() %}{% set price = price_for(p, company.country) %}
+  <form method="post" class="card plan {% if p.code == sub.plan %}featured{% endif %}">
+    <h3>{{ p.name }}</h3><div class="price">{{ money(price[0], price[1]) }} <small>{{ t('per_month') }}</small></div>
+    <ul class="ticks">{% for f in (p.features if lang == 'fr' else p.features_en) %}<li>{{ f }}</li>{% endfor %}</ul>
+    <button class="btn" name="plan" value="{{ p.code }}">{{ t('pay_month') }}</button>
+  </form>
+{% endfor %}</div>
+<p class="muted">{{ t('pay_note') }}</p>
+{% if payments %}<h3>{{ t('history') }}</h3><table><tr><th>{{ t('date') }}</th><th>{{ t('plan') }}</th><th>{{ t('amount') }}</th><th>{{ t('status') }}</th></tr>
+{% for p in payments %}<tr><td>{{ p.created_at.strftime('%d/%m/%Y') }}</td><td>{{ p.plan }}</td><td>{{ money(p.amount, p.currency) }}</td><td>{{ p.status }}</td></tr>{% endfor %}</table>{% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,35 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches-ignore: [main]  # sur main, la CI tourne dans le workflow de déploiement
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: {POSTGRES_USER: sika, POSTGRES_PASSWORD: sika, POSTGRES_DB: sikatenders}
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U sika" --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip}
+      - run: pip install -r requirements-dev.txt
+      - name: Lint
+        run: ruff check .
+      - name: Tests (SQLite)
+        run: pytest -q
+      - name: Migrations sur PostgreSQL (montée + cohérence avec les modèles)
+        env: {SIKA_DATABASE_URL: "postgresql+psycopg://sika:sika@localhost:5432/sikatenders"}
+        run: |
+          alembic upgrade head
+          alembic check
+      - name: Validation des sources
+        run: python -c "from app.engines.base import load_sources; s=load_sources(include_disabled=True); print(len(s), 'sources OK')"

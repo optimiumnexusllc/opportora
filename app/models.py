@@ -1,0 +1,136 @@
+"""Modèle de données multi-entreprises (multi-tenant)."""
+from __future__ import annotations
+
+from datetime import UTC, datetime
+
+from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from .db import Base
+
+
+def now() -> datetime:
+    return datetime.now(UTC)
+
+
+class Company(Base):
+    """Une PME abonnée (le « tenant »)."""
+
+    __tablename__ = "companies"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    country: Mapped[str] = mapped_column(String(2))  # code ISO pays du siège
+    rccm: Mapped[str] = mapped_column(String(100), default="")
+    # Profil de veille
+    sectors: Mapped[list] = mapped_column(JSON, default=list)  # ex. ["informatique", "btp"]
+    keywords: Mapped[list] = mapped_column(JSON, default=list)  # mots-clés libres
+    excluded_keywords: Mapped[list] = mapped_column(JSON, default=list)
+    target_countries: Mapped[list] = mapped_column(JSON, default=list)  # ex. ["CI","SN","CM"]
+    min_amount: Mapped[float | None] = mapped_column(Float, nullable=True)  # dans la monnaie de l'entreprise
+    max_amount: Mapped[float | None] = mapped_column(Float, nullable=True)
+    currency: Mapped[str] = mapped_column(String(3), default="XOF")
+    language: Mapped[str] = mapped_column(String(2), default="fr")  # fr | en
+    # Canaux d'envoi
+    notify_email: Mapped[str] = mapped_column(String(200), default="")
+    notify_whatsapp: Mapped[str] = mapped_column(String(30), default="")
+    notify_telegram_chat: Mapped[str] = mapped_column(String(50), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+    users: Mapped[list[User]] = relationship(back_populates="company")
+    subscription: Mapped[Subscription | None] = relationship(back_populates="company", uselist=False)
+
+
+class User(Base):
+    __tablename__ = "users"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(200), unique=True, index=True)
+    password_hash: Mapped[str] = mapped_column(String(300))
+    full_name: Mapped[str] = mapped_column(String(200), default="")
+    is_admin: Mapped[bool] = mapped_column(Boolean, default=False)
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"))
+    company: Mapped[Company] = relationship(back_populates="users")
+
+
+class Subscription(Base):
+    __tablename__ = "subscriptions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"), unique=True)
+    plan: Mapped[str] = mapped_column(String(30), default="essentiel")
+    status: Mapped[str] = mapped_column(String(20), default="trial")  # trial|active|past_due|cancelled
+    current_period_end: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    company: Mapped[Company] = relationship(back_populates="subscription")
+
+
+class Payment(Base):
+    __tablename__ = "payments"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"))
+    transaction_id: Mapped[str] = mapped_column(String(80), unique=True)
+    plan: Mapped[str] = mapped_column(String(30))
+    amount: Mapped[int] = mapped_column(Integer)
+    currency: Mapped[str] = mapped_column(String(3))
+    provider: Mapped[str] = mapped_column(String(20), default="cinetpay")
+    status: Mapped[str] = mapped_column(String(20), default="pending")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class Tender(Base):
+    """Un avis d'appel d'offres collecté sur un portail."""
+
+    __tablename__ = "tenders"
+    __table_args__ = (UniqueConstraint("fingerprint"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    fingerprint: Mapped[str] = mapped_column(String(64), index=True)
+    source_id: Mapped[str] = mapped_column(String(60), index=True)
+    country: Mapped[str] = mapped_column(String(2), index=True)
+    zone: Mapped[str] = mapped_column(String(20))  # UEMOA, CEMAC, EAC, SADC, CEDEAO, COMESA, UMA, INTERNATIONAL
+    reference: Mapped[str] = mapped_column(String(200), default="")
+    title: Mapped[str] = mapped_column(Text)
+    buyer: Mapped[str] = mapped_column(String(300), default="")
+    url: Mapped[str] = mapped_column(Text, default="")
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    deadline: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    amount: Mapped[float | None] = mapped_column(Float, nullable=True)
+    currency: Mapped[str] = mapped_column(String(3), default="")
+    amount_usd: Mapped[float | None] = mapped_column(Float, nullable=True)
+    raw_text: Mapped[str] = mapped_column(Text, default="")
+    # Enrichissement par l'analyseur
+    summary: Mapped[str] = mapped_column(Text, default="")  # français
+    summary_en: Mapped[str] = mapped_column(Text, default="")
+    checklist: Mapped[list] = mapped_column(JSON, default=list)  # français
+    checklist_en: Mapped[list] = mapped_column(JSON, default=list)
+    categories: Mapped[list] = mapped_column(JSON, default=list)
+    analysis_engine: Mapped[str] = mapped_column(String(20), default="")
+
+    def summary_for(self, lang: str) -> str:
+        return (self.summary_en if lang == "en" else self.summary) or self.summary or self.summary_en
+
+    def checklist_for(self, lang: str) -> list:
+        return (self.checklist_en if lang == "en" else self.checklist) or self.checklist or self.checklist_en
+    collected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class Match(Base):
+    """Un appel d'offres jugé pertinent pour une entreprise."""
+
+    __tablename__ = "matches"
+    __table_args__ = (UniqueConstraint("company_id", "tender_id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"), index=True)
+    tender_id: Mapped[int] = mapped_column(ForeignKey("tenders.id"))
+    score: Mapped[float] = mapped_column(Float)
+    reasons: Mapped[list] = mapped_column(JSON, default=list)
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="new")  # new|saved|applied|dismissed
+    tender: Mapped[Tender] = relationship()
+
+
+class Run(Base):
+    """Journal des exécutions de la veille quotidienne."""
+
+    __tablename__ = "runs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    stats: Mapped[dict] = mapped_column(JSON, default=dict)
+    errors: Mapped[list] = mapped_column(JSON, default=list)

@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block content %}
+<section><h2>{{ t('nav_profile') }}</h2>
+{% if saved %}<div class="alert ok">{{ t('profile_saved') }}</div>{% endif %}
+{% if error %}<div class="alert err">{{ error }}</div>{% endif %}
+<form method="post" class="card">
+  <div class="row"><label>{{ t('sectors') }}</label><div class="checks">
+    {% for code in SECTOR_CODES %}<label><input type="checkbox" name="sectors" value="{{ code }}" {% if code in company.sectors %}checked{% endif %}> {{ sector_label(code, lang) }}</label>{% endfor %}</div></div>
+  <div class="row"><label>{{ t('countries_watched') }}</label>
+    {% for rcode, rname in REGIONS.items() %}<details {% if rcode in open_regions %}open{% endif %}><summary><strong>{{ rname }}</strong></summary><div class="checks">
+      {% for c in COUNTRIES.values()|sort(attribute='fr') if c.region == rcode %}<label><input type="checkbox" name="target_countries" value="{{ c.code }}" {% if c.code in company.target_countries %}checked{% endif %}> {{ c.fr if lang == 'fr' else c.en }}</label>{% endfor %}
+    </div></details>{% endfor %}</div>
+  <div class="row"><label>{{ t('keywords') }}</label><input name="keywords" value="{{ company.keywords|join(', ') }}"></div>
+  <div class="row"><label>{{ t('excluded') }}</label><input name="excluded_keywords" value="{{ company.excluded_keywords|join(', ') }}"></div>
+  <div class="grid g3">
+    <div class="row"><label>{{ t('min_amount') }} ({{ company.currency }})</label><input name="min_amount" value="{{ '%.0f'|format(company.min_amount) if company.min_amount else '' }}"></div>
+    <div class="row"><label>{{ t('max_amount') }} ({{ company.currency }})</label><input name="max_amount" value="{{ '%.0f'|format(company.max_amount) if company.max_amount else '' }}"></div>
+    <div class="row"><label>{{ t('language') }}</label><select name="language"><option value="fr" {% if company.language == 'fr' %}selected{% endif %}>Français</option><option value="en" {% if company.language == 'en' %}selected{% endif %}>English</option></select></div>
+  </div>
+  <h3>{{ t('where_alerts') }}</h3>
+  <div class="grid g3">
+    <div class="row"><label>{{ t('email') }}</label><input name="notify_email" value="{{ company.notify_email }}"></div>
+    <div class="row"><label>WhatsApp (+225…, +234…)</label><input name="notify_whatsapp" value="{{ company.notify_whatsapp }}"></div>
+    <div class="row"><label>Telegram (chat id)</label><input name="notify_telegram_chat" value="{{ company.notify_telegram_chat }}"></div>
+  </div>
+  <button class="btn">{{ t('save') }}</button>
+</form></section>
+{% endblock %}

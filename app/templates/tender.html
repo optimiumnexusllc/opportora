@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block content %}
+<section>
+<p><a href="/app">{{ t('back') }}</a></p>
+<h2>{{ tender.title }}</h2>
+<p class="meta">{{ COUNTRIES[tender.country].fr if tender.country in COUNTRIES else tender.country }} · {{ tender.zone }}{% if tender.reference %} · {{ t('ref') }} {{ tender.reference }}{% endif %}{% if tender.buyer %} · {{ tender.buyer }}{% endif %}</p>
+<div class="grid g3">
+  <div class="card"><strong>{{ t('deadline_full') }}</strong><div class="price" style="font-size:24px">{{ tender.deadline.strftime('%d/%m/%Y') if tender.deadline else t('to_check') }}</div></div>
+  <div class="card"><strong>{{ t('amount') }}</strong><div class="price" style="font-size:24px">{{ money(tender.amount, tender.currency) or t('not_stated') }}</div></div>
+  <div class="card"><strong>{{ t('relevance_full') }}</strong><div class="price" style="font-size:24px">{{ match.score|round|int if match else '—' }} / 100</div></div>
+</div>
+<div class="card" style="margin-top:18px"><h3>{{ t('summary') }}</h3><p>{{ tender.summary_for(lang) }}</p>
+  {% if tender.url %}<p><a class="btn ghost" href="{{ tender.url }}" target="_blank" rel="noopener">{{ t('see_original') }}</a></p>{% endif %}</div>
+<div class="card" style="margin-top:18px"><h3>{{ t('checklist') }}</h3>
+  <ol class="check">{% for item in tender.checklist_for(lang) %}<li>{{ item }}</li>{% endfor %}</ol>
+  <p class="muted">{{ t('checklist_note') }}</p></div>
+{% if match %}<form method="post" action="/app/ao/{{ tender.id }}/statut" style="margin-top:18px">
+  <button class="btn" name="status" value="saved">{{ t('follow') }}</button>
+  <button class="btn gold" name="status" value="applied">{{ t('i_applied') }}</button>
+  <button class="btn ghost" name="status" value="dismissed">{{ t('not_for_me') }}</button></form>{% endif %}
+</section>
+{% endblock %}

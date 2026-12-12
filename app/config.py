@@ -1,0 +1,69 @@
+"""Configuration centrale de SikaTenders (variables d'environnement / fichier .env)."""
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BASE_DIR = Path(__file__).resolve().parent
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_prefix="SIKA_", extra="ignore")
+
+    app_name: str = "SikaTenders"
+    base_url: str = "http://localhost:8000"
+    secret_key: str = "change-me-en-production-avec-une-cle-de-48-caracteres-minimum"
+    environment: str = "development"  # development | production
+    database_url: str = "sqlite:///./sikatenders.db"
+    timezone: str = "Africa/Abidjan"  # l'Afrique couvre UTC-1 à UTC+4 ; 06:07 GMT = matinée partout
+    daily_run_hour: int = 6  # heure locale de la veille quotidienne
+    admin_email: str = "admin@sikatenders.com"
+
+    # --- Moteur de collecte -------------------------------------------------
+    # "http"        : collecteur rapide (httpx + sélecteurs CSS) pour portails simples
+    # "browser_use" : agent Browser-Use (portails JavaScript, pagination, formulaires)
+    # "auto"        : http d'abord, Browser-Use si la source le demande ou si http ne trouve rien
+    collector_mode: str = "auto"
+    browser_use_llm: str = "openai:gpt-4.1-mini"  # chaîne de modèle Pydantic AI
+    browser_use_api_key: str = ""  # clé Browser Use Cloud (optionnelle si navigateur local)
+    browser_use_local: bool = True  # True = Chromium local headless
+
+    # --- Moteur d'analyse ---------------------------------------------------
+    # "deerflow" : agent DeerFlow (recherche approfondie, lecture du DAO, sous-agents)
+    # "llm"      : appel direct à un LLM compatible OpenAI
+    # "rules"    : extraction hors ligne par règles (aucune clé requise)
+    analyzer_mode: str = "rules"
+    deerflow_url: str = "http://host.docker.internal:2026"  # nginx de DeerFlow
+    deerflow_token: str = ""  # Personal Access Token DeerFlow (dfp_...)
+    deerflow_model: str = ""
+    llm_base_url: str = "https://api.openai.com/v1"
+    llm_api_key: str = ""
+    llm_model: str = "gpt-4.1-mini"
+
+    # --- Notifications -------------------------------------------------------
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = "SikaTenders <alertes@sikatenders.com>"
+    whatsapp_token: str = ""  # WhatsApp Cloud API (Meta)
+    whatsapp_phone_id: str = ""
+    telegram_bot_token: str = ""
+
+    # --- Paiement -------------------------------------------------------------
+    cinetpay_api_key: str = ""
+    cinetpay_site_id: str = ""
+    cinetpay_secret_key: str = ""  # clé HMAC pour vérifier les notifications
+    paystack_secret_key: str = ""
+    stripe_secret_key: str = ""
+    stripe_webhook_secret: str = ""
+    trial_days: int = 14
+
+    # --- Exploitation ---------------------------------------------------------
+    sentry_dsn: str = ""
+    log_level: str = "INFO"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

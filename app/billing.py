@@ -1,0 +1,192 @@
+"""Abonnements mensuels par entreprise, avec le moyen de paiement adapté à chaque pays africain.
+
+- CinetPay : Mobile Money + carte en zone franc CFA, Guinée et RD Congo (XOF, XAF, GNF, CDF)
+- Paystack : Nigeria, Ghana, Kenya, Afrique du Sud, Côte d'Ivoire (NGN, GHS, KES, ZAR, XOF)
+- Stripe   : carte bancaire en USD pour tous les autres pays (secours universel)
+Sans clés configurées, un mode démo simule le paiement (pratique en développement).
+"""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import uuid
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+
+import httpx
+
+from .config import get_settings
+from .countries import COUNTRIES
+from .fx import convert
+from .models import Company, Payment, Subscription
+
+
+@dataclass(frozen=True)
+class Plan:
+    code: str
+    name: str
+    price_fcfa: int
+    price_usd: int
+    max_countries: int | None
+    channels: tuple[str, ...]
+    users: int
+    features: tuple[str, ...]
+    features_en: tuple[str, ...]
+
+
+PLANS = {
+    "essentiel": Plan("essentiel", "Essentiel", 15_000, 25, 1, ("email",), 1,
+                      ("1 pays surveillé", "Alertes quotidiennes par e-mail", "Résumé + check-list des pièces"),
+                      ("1 country monitored", "Daily e-mail alerts", "Summary + document checklist")),
+    "pro": Plan("pro", "Pro", 35_000, 59, 5, ("email", "whatsapp", "telegram"), 3,
+                ("Jusqu'à 5 pays", "Alertes e-mail + WhatsApp", "Analyse approfondie du DAO", "Bailleurs internationaux", "3 utilisateurs"),
+                ("Up to 5 countries", "E-mail + WhatsApp alerts", "In-depth tender document analysis", "International donors", "3 users")),
+    "entreprise": Plan("entreprise", "Entreprise", 80_000, 135, None, ("email", "whatsapp", "telegram"), 10,
+                       ("Les 54 pays d'Afrique", "Banque mondiale, BAD, ONU, communautés régionales", "10 utilisateurs",
+                        "Accompagnement au montage des offres"),
+                       ("All 54 African countries", "World Bank, AfDB, UN, regional bodies", "10 users",
+                        "Bid preparation support")),
+}
+
+CINETPAY = {"XOF", "XAF", "GNF", "CDF"}
+PAYSTACK = {"NG": "NGN", "GH": "GHS", "KE": "KES", "ZA": "ZAR", "CI": "XOF"}
+
+
+def provider_for(country: str) -> str:
+    s = get_settings()
+    cur = COUNTRIES[country].currency if country in COUNTRIES else "USD"
+    if country in PAYSTACK and s.paystack_secret_key and (country != "CI" or not s.cinetpay_api_key):
+        return "paystack"
+    if cur in CINETPAY and s.cinetpay_api_key:
+        return "cinetpay"
+    if s.stripe_secret_key:
+        return "stripe"
+    return "demo"
+
+
+def price_for(plan: Plan, country: str) -> tuple[int, str]:
+    """Prix mensuel et monnaie facturée pour une entreprise de ce pays."""
+    cur = COUNTRIES[country].currency if country in COUNTRIES else "USD"
+    provider = provider_for(country)
+    if cur in ("XOF", "XAF"):
+        return plan.price_fcfa, cur
+    if provider == "paystack" or (provider == "cinetpay" and cur in CINETPAY):
+        local = convert(plan.price_usd, "USD", cur)
+        step = 1000 if local and local > 50_000 else 10
+        return int(round((local or plan.price_usd) / step) * step), cur
+    return plan.price_usd, "USD"
+
+
+def start_trial(company: Company) -> Subscription:
+    end = datetime.now(UTC) + timedelta(days=get_settings().trial_days)
+    return Subscription(company=company, plan="pro", status="trial", current_period_end=end)
+
+
+def is_active(company: Company) -> bool:
+    sub = company.subscription
+    if not sub or sub.status == "cancelled":
+        return False
+    end = sub.current_period_end
+    if end.tzinfo is None:
+        end = end.replace(tzinfo=UTC)
+    return end > datetime.now(UTC)
+
+
+def activate(sub: Subscription, plan: str, months: int = 1) -> None:
+    now = datetime.now(UTC)
+    end = sub.current_period_end.replace(tzinfo=UTC) if sub.current_period_end else now
+    sub.plan, sub.status = plan, "active"
+    sub.current_period_end = max(end, now) + timedelta(days=30 * months)
+
+
+async def create_checkout(company: Company, plan_code: str, email: str) -> tuple[Payment, str]:
+    """Crée le paiement chez le bon prestataire et renvoie l'URL de la page de paiement."""
+    s = get_settings()
+    plan = PLANS[plan_code]
+    amount, currency = price_for(plan, company.country)
+    provider = provider_for(company.country)
+    payment = Payment(company_id=company.id, transaction_id=f"SKT-{uuid.uuid4().hex[:16].upper()}",
+                      plan=plan.code, amount=amount, currency=currency, provider=provider)
+    label = f"{s.app_name} {plan.name} — 1 mois"
+    back = f"{s.base_url}/app/abonnement"
+    async with httpx.AsyncClient(timeout=30) as client:
+        if provider == "cinetpay":
+            r = await client.post("https://api-checkout.cinetpay.com/v2/payment", json={
+                "apikey": s.cinetpay_api_key, "site_id": s.cinetpay_site_id, "transaction_id": payment.transaction_id,
+                "amount": amount, "currency": currency, "description": label, "channels": "ALL",
+                "notify_url": f"{s.base_url}/api/billing/cinetpay/notify", "return_url": back,
+                "metadata": str(company.id)})
+            r.raise_for_status()
+            data = r.json()
+            if data.get("code") != "201":
+                raise RuntimeError(f"CinetPay : {data.get('message')}")
+            return payment, data["data"]["payment_url"]
+        if provider == "paystack":
+            r = await client.post("https://api.paystack.co/transaction/initialize",
+                                  headers={"Authorization": f"Bearer {s.paystack_secret_key}"},
+                                  json={"email": email, "amount": amount * 100, "currency": currency,
+                                        "reference": payment.transaction_id, "callback_url": back,
+                                        "metadata": {"company_id": company.id, "plan": plan.code}})
+            r.raise_for_status()
+            return payment, r.json()["data"]["authorization_url"]
+        if provider == "stripe":
+            r = await client.post("https://api.stripe.com/v1/checkout/sessions", auth=(s.stripe_secret_key, ""), data={
+                "mode": "payment", "success_url": back, "cancel_url": back, "client_reference_id": payment.transaction_id,
+                "customer_email": email, "line_items[0][quantity]": 1,
+                "line_items[0][price_data][currency]": currency.lower(),
+                "line_items[0][price_data][unit_amount]": amount * 100,
+                "line_items[0][price_data][product_data][name]": label,
+                "metadata[transaction_id]": payment.transaction_id})
+            r.raise_for_status()
+            return payment, r.json()["url"]
+    return payment, f"{back}?demo_paiement={payment.transaction_id}"
+
+
+# --------------------------------------------------------------- vérifications
+
+async def cinetpay_status(transaction_id: str) -> str:
+    s = get_settings()
+    async with httpx.AsyncClient(timeout=30) as client:
+        r = await client.post("https://api-checkout.cinetpay.com/v2/payment/check", json={
+            "apikey": s.cinetpay_api_key, "site_id": s.cinetpay_site_id, "transaction_id": transaction_id})
+        r.raise_for_status()
+        return (r.json().get("data") or {}).get("status", "UNKNOWN")  # ACCEPTED | REFUSED | ...
+
+
+async def paystack_status(reference: str) -> str:
+    s = get_settings()
+    async with httpx.AsyncClient(timeout=30) as client:
+        r = await client.get(f"https://api.paystack.co/transaction/verify/{reference}",
+                             headers={"Authorization": f"Bearer {s.paystack_secret_key}"})
+        r.raise_for_status()
+        return (r.json().get("data") or {}).get("status", "unknown")  # success | failed | abandoned
+
+
+def verify_paystack_signature(body: bytes, signature: str) -> bool:
+    secret = get_settings().paystack_secret_key.encode()
+    return bool(secret) and hmac.compare_digest(hmac.new(secret, body, hashlib.sha512).hexdigest(), signature or "")
+
+
+def verify_stripe_signature(body: bytes, header: str, tolerance: int = 300) -> bool:
+    secret = get_settings().stripe_webhook_secret
+    if not secret or not header:
+        return False
+    parts = dict(p.split("=", 1) for p in header.split(",") if "=" in p)
+    ts, sig = parts.get("t", ""), parts.get("v1", "")
+    if not ts.isdigit() or abs(datetime.now(UTC).timestamp() - int(ts)) > tolerance:
+        return False
+    expected = hmac.new(secret.encode(), f"{ts}.".encode() + body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, sig)
+
+
+def verify_cinetpay_token(form: dict, token: str) -> bool:
+    """En-tête x-token (HMAC SHA256) de CinetPay. Le paiement est de toute façon revérifié par l'API."""
+    s = get_settings()
+    if not s.cinetpay_secret_key:
+        return False
+    keys = ["cpm_site_id", "cpm_trans_id", "cpm_trans_date", "cpm_amount", "cpm_currency", "signature",
+            "payment_method", "cel_phone_num", "cpm_phone_prefixe", "cpm_language", "cpm_version",
+            "cpm_payment_config", "cpm_page_action", "cpm_custom", "cpm_designation", "cpm_error_message"]
+    data = "".join(str(form.get(k, "")) for k in keys)
+    expected = hmac.new(s.cinetpay_secret_key.encode(), data.encode(), hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, token or "")

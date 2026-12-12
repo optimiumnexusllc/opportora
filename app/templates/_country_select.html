@@ -1,0 +1,3 @@
+{% for rcode, rname in REGIONS.items() %}<optgroup label="{{ rname }}">
+{% for c in COUNTRIES.values()|sort(attribute='fr') if c.region == rcode %}<option value="{{ c.code }}" {% if c.code == selected %}selected{% endif %}>{{ c.fr if lang == 'fr' else c.en }}</option>{% endfor %}
+</optgroup>{% endfor %}

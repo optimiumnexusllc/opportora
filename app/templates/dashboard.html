@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block content %}
+<section>
+<h2>{{ t('tenders_for') }} {{ company.name }}</h2>
+{% if not active %}<div class="alert warn">{{ t('expired') }} <a href="/app/abonnement">{{ t('renew') }}</a></div>
+{% elif company.subscription.status == 'trial' %}<div class="alert warn">{{ t('trial_until') }} {{ company.subscription.current_period_end.strftime('%d/%m/%Y') }}. <a href="/app/abonnement">{{ t('choose_plan') }}</a></div>{% endif %}
+{% if not company.sectors and not company.keywords %}<div class="alert warn">{{ t('fill_profile') }} <a href="/app/profil">{{ t('complete_profile') }}</a>.</div>{% endif %}
+<div class="list">
+{% for m in matches %}{% set t_ = m.tender %}
+  <div class="card tender">
+    <div>
+      <h4><a href="/app/ao/{{ t_.id }}">{{ t_.title }}</a></h4>
+      <div class="meta">{{ COUNTRIES[t_.country].fr if lang == 'fr' and t_.country in COUNTRIES else (COUNTRIES[t_.country].en if t_.country in COUNTRIES else t_.country) }}{% if t_.buyer %} · {{ t_.buyer }}{% endif %}{% if t_.deadline %} · <strong>{{ t('deadline') }} {{ t_.deadline.strftime('%d/%m/%Y') }}</strong>{% endif %}{% if t_.amount %} · {{ money(t_.amount, t_.currency) }}{% endif %}</div>
+      <div style="margin-top:6px">{% for r in m.reasons[:3] %}<span class="pill">{{ r }}</span>{% endfor %}{% if m.status != 'new' %}<span class="pill gold">{{ t('followed') if m.status == 'saved' else t('applied') }}</span>{% endif %}</div>
+    </div>
+    <div class="score">{{ m.score|round|int }}<div class="meta">{{ t('relevance') }}</div></div>
+  </div>
+{% else %}
+  <div class="card"><p>{{ t('none_yet') }}</p></div>
+{% endfor %}
+</div></section>
+{% endblock %}

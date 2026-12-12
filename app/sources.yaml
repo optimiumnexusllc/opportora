@@ -1,0 +1,466 @@
+# Portails d'appels d'offres surveillés chaque jour — couverture : les 54 pays d'Afrique.
+#
+# engine : http         page HTML simple (collecteur rapide)
+#          browser_use  portail dynamique, lu par l'agent Browser-Use
+#          worldbank    API officielle des avis de marchés de la Banque mondiale
+#          ocds         API au standard Open Contracting (OCDS)
+# verified : true  = adresse confirmée pendant la conception ; false = à confirmer avant la production.
+# Une source sans url (ou enabled: false) est ignorée. Contrôle de santé : python -m app.check_sources
+sources:
+- id: worldbank-africa
+  name: Banque mondiale — avis de marchés (pays africains)
+  country: XX
+  url: https://search.worldbank.org/api/v2/procnotices
+  engine: worldbank
+  verified: true
+- id: afdb
+  name: Banque africaine de développement — avis de marchés
+  country: CI
+  url: https://www.afdb.org/fr/projects-and-operations/procurement
+  engine: browser_use
+  verified: false
+- id: ungm
+  name: Nations unies — UN Global Marketplace
+  country: XX
+  url: https://www.ungm.org/Public/Notice
+  engine: browser_use
+  verified: false
+- id: undp
+  name: PNUD — avis d'achats
+  country: XX
+  url: https://procurement-notices.undp.org
+  engine: http
+  verified: false
+- id: au
+  name: Union africaine — appels d'offres
+  country: ET
+  url: https://au.int/en/bids
+  engine: browser_use
+  verified: false
+- id: isdb
+  name: Banque islamique de développement — marchés
+  country: XX
+  url: https://www.isdb.org/project-procurement
+  engine: browser_use
+  verified: false
+- id: afreximbank
+  name: Afreximbank — appels d'offres
+  country: EG
+  url: https://www.afreximbank.com/procurement
+  engine: browser_use
+  verified: false
+- id: ecowas
+  name: CEDEAO — appels d'offres
+  country: NG
+  url: https://www.ecowas.int/tenders
+  engine: http
+  verified: false
+- id: comesa
+  name: COMESA — appels d'offres
+  country: ZM
+  url: https://www.comesa.int/procurement
+  engine: http
+  verified: false
+- id: eac
+  name: Communauté d'Afrique de l'Est — appels d'offres
+  country: TZ
+  url: https://www.eac.int/tenders
+  engine: http
+  verified: false
+- id: sadc
+  name: SADC — appels d'offres
+  country: BW
+  url: https://www.sadc.int/procurement
+  engine: http
+  verified: false
+- id: bceao
+  name: BCEAO — avis d'appels d'offres
+  country: SN
+  url: https://www.bceao.int/fr/appels-offres
+  engine: http
+  verified: true
+- id: boad
+  name: BOAD — avis d'appels d'offres
+  country: TG
+  url: https://www.boad.org
+  engine: browser_use
+  verified: false
+- id: ci-sygomap
+  name: Côte d'Ivoire — SYGOMAP (DGMP)
+  country: CI
+  url: https://www.marchespublics.ci
+  engine: browser_use
+  verified: false
+- id: sn-marches
+  name: Sénégal — portail des marchés publics
+  country: SN
+  url: https://www.marchespublics.sn
+  engine: http
+  verified: false
+- id: bf-dgcmef
+  name: Burkina Faso — DG-CMEF
+  country: BF
+  url: https://www.dgcmef.gov.bf
+  engine: browser_use
+  verified: false
+- id: ml-dgmp
+  name: Mali — DGMP-DSP
+  country: ML
+  url: https://www.dgmp.gouv.ml
+  engine: http
+  verified: false
+- id: bj-sigmap
+  name: Bénin — SIGMAP
+  country: BJ
+  url: https://marches-publics.bj
+  engine: browser_use
+  verified: false
+- id: tg-marches
+  name: Togo — portail des marchés publics
+  country: TG
+  url: https://www.marchespublics.tg
+  engine: http
+  verified: false
+- id: ne-armp
+  name: Niger — ARMP
+  country: NE
+  url: https://www.armp-niger.org
+  engine: http
+  verified: false
+- id: gw-mp
+  name: Guinée-Bissau — marchés publics
+  country: GW
+  url: ''
+  engine: browser_use
+  verified: false
+  enabled: false
+- id: ng-bpp
+  name: Nigeria — Bureau of Public Procurement
+  country: NG
+  url: https://www.bpp.gov.ng
+  engine: http
+  verified: false
+- id: ng-nocopo
+  name: Nigeria — NOCOPO (données ouvertes)
+  country: NG
+  url: https://nocopo.bpp.gov.ng
+  engine: browser_use
+  verified: false
+- id: gh-ppa
+  name: Ghana — Public Procurement Authority (tenders)
+  country: GH
+  url: https://tenders.ppa.gov.gh
+  engine: http
+  verified: false
+- id: gh-ghaneps
+  name: Ghana — GHANEPS
+  country: GH
+  url: https://www.ghaneps.gov.gh
+  engine: browser_use
+  verified: false
+- id: gn-armp
+  name: Guinée — ARMP / DNMP
+  country: GN
+  url: ''
+  engine: browser_use
+  verified: false
+  enabled: false
+- id: lr-ppcc
+  name: Liberia — PPCC
+  country: LR
+  url: https://www.ppcc.gov.lr
+  engine: http
+  verified: false
+- id: sl-nppa
+  name: Sierra Leone — NPPA
+  country: SL
+  url: https://www.nppa.gov.sl
+  engine: http
+  verified: false
+- id: gm-gppa
+  name: Gambie — GPPA
+  country: GM
+  url: https://www.gppa.gm
+  engine: http
+  verified: false
+- id: cv-arap
+  name: Cap-Vert — ARAP
+  country: CV
+  url: https://www.arap.cv
+  engine: http
+  verified: false
+- id: mr-armp
+  name: Mauritanie — ARMP
+  country: MR
+  url: https://www.armp.mr
+  engine: http
+  verified: false
+- id: beac
+  name: BEAC — appels d'offres
+  country: CM
+  url: https://www.beac.int
+  engine: browser_use
+  verified: false
+- id: bdeac
+  name: BDEAC — avis de marchés
+  country: CG
+  url: https://www.bdeac.org
+  engine: browser_use
+  verified: false
+- id: cm-armp
+  name: Cameroun — ARMP
+  country: CM
+  url: https://www.armp.cm
+  engine: browser_use
+  verified: true
+- id: cm-coleps
+  name: Cameroun — COLEPS (MINMAP)
+  country: CM
+  url: https://www.marchespublics.cm
+  engine: browser_use
+  verified: true
+- id: ga-dgmp
+  name: Gabon — DGMP
+  country: GA
+  url: ''
+  engine: browser_use
+  verified: false
+  enabled: false
+- id: cg-armp
+  name: Congo — ARMP
+  country: CG
+  url: https://www.armp-congo.org
+  engine: http
+  verified: false
+- id: td-armp
+  name: Tchad — ARMP
+  country: TD
+  url: ''
+  engine: browser_use
+  verified: false
+  enabled: false
+- id: cf-armp
+  name: Centrafrique — ARMP
+  country: CF
+  url: ''
+  engine: browser_use
+  verified: false
+  enabled: false
+- id: gq-mp
+  name: Guinée équatoriale — marchés publics
+  country: GQ
+  url: ''
+  engine: browser_use
+  verified: false
+  enabled: false
+- id: cd-dgcmp
+  name: RD Congo — DGCMP
+  country: CD
+  url: https://www.dgcmp.cd
+  engine: browser_use
+  verified: false
+- id: cd-arsp
+  name: RD Congo — ARMP
+  country: CD
+  url: https://www.armp-rdc.org
+  engine: http
+  verified: false
+- id: st-mp
+  name: Sao Tomé — marchés publics
+  country: ST
+  url: ''
+  engine: browser_use
+  verified: false
+  enabled: false
+- id: bi-arcp
+  name: Burundi — ARCP
+  country: BI
+  url: https://www.arcp.bi
+  engine: http
+  verified: false
+- id: rw-umucyo
+  name: Rwanda — Umucyo (e-procurement)
+  country: RW
+  url: https://www.umucyo.gov.rw
+  engine: browser_use
+  verified: false
+- id: ao-snp
+  name: Angola — Serviço Nacional da Contratação Pública
+  country: AO
+  url: ''
+  engine: browser_use
+  verified: false
+  enabled: false
+- id: ke-ppip
+  name: Kenya — Public Procurement Information Portal
+  country: KE
+  url: https://tenders.go.ke
+  engine: browser_use
+  verified: false
+- id: tz-nest
+  name: Tanzanie — NeST
+  country: TZ
+  url: https://nest.go.tz
+  engine: browser_use
+  verified: false
+- id: ug-gpp
+  name: Ouganda — Government Procurement Portal
+  country: UG
+  url: https://gpp.ppda.go.ug
+  engine: browser_use
+  verified: false
+- id: et-egp
+  name: Éthiopie — e-GP
+  country: ET
+  url: https://egp.ppa.gov.et
+  engine: browser_use
+  verified: false
+- id: dj-mp
+  name: Djibouti — marchés publics
+  country: DJ
+  url: ''
+  engine: browser_use
+  verified: false
+  enabled: false
+- id: so-mp
+  name: Somalie — marchés publics
+  country: SO
+  url: ''
+  engine: browser_use
+  verified: false
+  enabled: false
+- id: ss-mp
+  name: Soudan du Sud — marchés publics
+  country: SS
+  url: ''
+  engine: browser_use
+  verified: false
+  enabled: false
+- id: sd-mp
+  name: Soudan — marchés publics
+  country: SD
+  url: ''
+  engine: browser_use
+  verified: false
+  enabled: false
+- id: er-mp
+  name: Érythrée — marchés publics
+  country: ER
+  url: ''
+  engine: browser_use
+  verified: false
+  enabled: false
+- id: km-armp
+  name: Comores — ARMP
+  country: KM
+  url: ''
+  engine: browser_use
+  verified: false
+  enabled: false
+- id: mg-armp
+  name: Madagascar — ARMP
+  country: MG
+  url: https://www.armp.mg
+  engine: http
+  verified: false
+- id: mu-ppo
+  name: Maurice — Public Procurement Office
+  country: MU
+  url: https://publicprocurement.govmu.org
+  engine: http
+  verified: false
+- id: sc-ppu
+  name: Seychelles — marchés publics
+  country: SC
+  url: ''
+  engine: browser_use
+  verified: false
+  enabled: false
+- id: za-etenders
+  name: Afrique du Sud — eTenders (API OCDS du Trésor)
+  country: ZA
+  url: https://ocds-api.etenders.gov.za/api/OCDSReleases
+  engine: ocds
+  verified: true
+- id: bw-ppra
+  name: Botswana — PPRA
+  country: BW
+  url: https://www.ppra.co.bw
+  engine: http
+  verified: false
+- id: na-cpbn
+  name: Namibie — Central Procurement Board
+  country: NA
+  url: https://www.cpbn.com.na
+  engine: http
+  verified: false
+- id: zm-zppa
+  name: Zambie — ZPPA e-GP
+  country: ZM
+  url: https://www.zppa.org.zm
+  engine: browser_use
+  verified: false
+- id: zw-praz
+  name: Zimbabwe — PRAZ e-GP
+  country: ZW
+  url: https://www.praz.org.zw
+  engine: browser_use
+  verified: false
+- id: mw-ppda
+  name: Malawi — PPDA
+  country: MW
+  url: https://www.ppda.mw
+  engine: http
+  verified: false
+- id: mz-unfp
+  name: Mozambique — portal de contratação pública
+  country: MZ
+  url: ''
+  engine: browser_use
+  verified: false
+  enabled: false
+- id: ls-ppa
+  name: Lesotho — marchés publics
+  country: LS
+  url: ''
+  engine: browser_use
+  verified: false
+  enabled: false
+- id: sz-esppra
+  name: Eswatini — ESPPRA
+  country: SZ
+  url: https://www.esppra.co.sz
+  engine: http
+  verified: false
+- id: ma-marches
+  name: Maroc — portail marocain des marchés publics
+  country: MA
+  url: https://www.marchespublics.gov.ma
+  engine: browser_use
+  verified: false
+- id: tn-tuneps
+  name: Tunisie — TUNEPS
+  country: TN
+  url: https://www.tuneps.tn
+  engine: browser_use
+  verified: false
+- id: dz-bomop
+  name: Algérie — BOMOP / marchés publics
+  country: DZ
+  url: ''
+  engine: browser_use
+  verified: false
+  enabled: false
+- id: eg-etenders
+  name: Égypte — e-Tenders
+  country: EG
+  url: https://etenders.gov.eg
+  engine: browser_use
+  verified: false
+- id: ly-mp
+  name: Libye — marchés publics
+  country: LY
+  url: ''
+  engine: browser_use
+  verified: false
+  enabled: false

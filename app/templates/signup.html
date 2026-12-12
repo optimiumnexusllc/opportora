@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="narrow card">
+<h2>{{ t('signup_title') }}</h2>
+{% if error %}<div class="alert err">{{ error }}</div>{% endif %}
+<form method="post" action="/inscription">
+  <input type="hidden" name="language" value="{{ lang }}">
+  <div class="row"><label>{{ t('company_name') }}</label><input name="company_name" required></div>
+  <div class="row"><label>{{ t('hq_country') }}</label><select name="country" required>{% with selected='' %}{% include "_country_select.html" %}{% endwith %}</select></div>
+  <div class="row"><label>{{ t('your_sectors') }}</label><div class="checks">
+    {% for code in SECTOR_CODES %}<label><input type="checkbox" name="sectors" value="{{ code }}"> {{ sector_label(code, lang) }}</label>{% endfor %}</div></div>
+  <div class="row"><label>{{ t('keywords_hint') }}</label><input name="keywords" placeholder="{{ t('keywords_ph') }}"></div>
+  <div class="row"><label>{{ t('your_name') }}</label><input name="full_name"></div>
+  <div class="row"><label>{{ t('email') }}</label><input type="email" name="email" required></div>
+  <div class="row"><label>{{ t('password8') }}</label><input type="password" name="password" minlength="8" required></div>
+  <button class="btn gold">{{ t('start_trial') }}</button>
+</form></div>
+{% endblock %}

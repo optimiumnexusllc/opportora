@@ -1,0 +1,51 @@
+# Pile de production SikaTenders — gérée par deploy/scripts/deploy.sh (ne pas lancer à la main sans SIKA_IMAGE).
+name: sikatenders
+x-app: &app
+  image: ${SIKA_IMAGE:?SIKA_IMAGE manquant}
+  env_file: .env
+  environment:
+    SIKA_ENVIRONMENT: production
+    SIKA_DATABASE_URL: postgresql+psycopg://sika:${POSTGRES_PASSWORD}@db:5432/sikatenders
+  extra_hosts: ["host.docker.internal:host-gateway"]  # accès à DeerFlow sur l'hôte
+  restart: unless-stopped
+  logging: {driver: json-file, options: {max-size: "20m", max-file: "5"}}
+  depends_on: {db: {condition: service_healthy}}
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: sikatenders
+      POSTGRES_USER: sika
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD manquant}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -U sika -d sikatenders"], interval: 5s, retries: 20}
+    restart: unless-stopped
+    logging: {driver: json-file, options: {max-size: "20m", max-file: "3"}}
+
+  web:
+    <<: *app
+
+  scheduler:
+    <<: *app
+    command: ["python", "-m", "app.scheduler"]
+    shm_size: 1gb  # Chromium
+    healthcheck: {disable: true}
+
+  caddy:
+    image: caddy:2-alpine
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      SIKA_DOMAIN: ${SIKA_DOMAIN:?SIKA_DOMAIN manquant}
+      ACME_EMAIL: ${ACME_EMAIL:-admin@sikatenders.com}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [web]
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:
