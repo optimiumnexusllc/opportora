@@ -1,6 +1,35 @@
 version: 2
 updates:
-  - {package-ecosystem: pip, directory: "/", schedule: {interval: weekly}, open-pull-requests-limit: 5}
-  - {package-ecosystem: npm, directory: "/mobile", schedule: {interval: weekly}, open-pull-requests-limit: 5}
-  - {package-ecosystem: docker, directory: "/", schedule: {interval: weekly}}
-  - {package-ecosystem: github-actions, directory: "/", schedule: {interval: weekly}}
+  - package-ecosystem: pip
+    directory: "/"
+    schedule: {interval: weekly}
+    open-pull-requests-limit: 5
+    groups:
+      python-mineures: {update-types: [minor, patch]}
+
+  # Application mobile : les versions de react, react-native, expo et typescript sont fixées par le SDK Expo.
+  # Elles évoluent ensemble lors d'une montée de SDK (npx expo install --fix), jamais une par une.
+  - package-ecosystem: npm
+    directory: "/mobile"
+    schedule: {interval: weekly}
+    open-pull-requests-limit: 5
+    ignore:
+      - dependency-name: "react"
+      - dependency-name: "react-dom"
+      - dependency-name: "react-native"
+      - dependency-name: "react-native-*"
+      - dependency-name: "expo"
+      - dependency-name: "expo-*"
+      - dependency-name: "@types/react"
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: docker
+    directory: "/"
+    schedule: {interval: weekly}
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule: {interval: weekly}
+    groups:
+      actions: {patterns: ["*"]}
