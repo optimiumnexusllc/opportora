@@ -109,6 +109,18 @@ opportora veille bceao     # lance une veille sur une source
    - Politique de confidentialité à indiquer : `https://opportora.com/confidentialite`.
    - Suppression de compte : depuis la page Sécurité du site.
 
+## 10 bis. Fonctions avancées
+| Fonction | À configurer |
+|---|---|
+| Analyse par l'IA, lecture des dossiers, réponses de l'assistant, rédaction | `OPP_LLM_API_KEY` (et `OPP_LLM_MODEL`) ; `OPP_ANALYZER_MODE=auto` |
+| Agent de navigation (portails complexes, relais des sources en panne) | `OPENAI_API_KEY` ou autre clé de modèle |
+| Assistant WhatsApp | `OPP_WHATSAPP_TOKEN`, `OPP_WHATSAPP_PHONE_ID`, `OPP_WHATSAPP_VERIFY_TOKEN`, `OPP_WHATSAPP_APP_SECRET` ; webhook `https://<domaine>/api/whatsapp/webhook` |
+| Cautions de soumission | Console › Cautions : déclarer les banques et assureurs partenaires |
+| Marchés prévus | Console › Plans de passation : importer les plans publiés par les autorités contractantes |
+| Attributions | Automatique (Banque mondiale, OCDS) ; Console › Attributions pour les avis nationaux |
+
+L'OCR des dossiers scannés est inclus dans l'image Docker (Tesseract). Détails : [FONCTIONNALITES.md](FONCTIONNALITES.md).
+
 ## 11 bis. Marques blanches (facultatif)
 1. Console **Administration › Marques** : créez la marque du partenaire, réglez son thème, ses textes, ses tarifs et ses mentions légales.
 2. Onglet **Domaines** : ajoutez son domaine, faites créer chez son registraire le CNAME vers votre domaine et l'enregistrement TXT affiché, puis cliquez sur **Vérifier**. Le certificat HTTPS est émis à la première visite.

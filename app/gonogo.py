@@ -400,7 +400,7 @@ def criterion_text(c: Criterion, lang: str) -> str:
     from .i18n import translator
 
     t = translator(lang)
-    params = {k: _fmt(v) for k, v in c.params.items()}
+    params = {k: ("FCFA" if k == "cur" and v in ("XOF", "XAF") else _fmt(v)) for k, v in c.params.items()}
     if c.code == "bid_security":
         key = "gng_bid_security_none" if c.params.get("none") else (
             "gng_bid_security_pct" if "pct" in c.params else "gng_bid_security_amount")

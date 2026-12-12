@@ -63,7 +63,7 @@ def test_verdicts():
     v = gonogo.evaluate(_company(annual_turnover=None, years_in_business=None), _tender(), req, None, 5)
     assert v.decision == "a_etudier"
     texts = [gonogo.criterion_text(c, "fr") for c in v.criteria]
-    assert any("200 000 000 XOF" in t for t in texts) and any("Seulement 5 jour" in t for t in texts)
+    assert any("200 000 000 FCFA" in t for t in texts) and any("Seulement 5 jour" in t for t in texts)
 
 
 def test_read_text_pdf():

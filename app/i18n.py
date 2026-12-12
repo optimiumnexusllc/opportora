@@ -336,6 +336,7 @@ STRINGS.update({
     "admin_needs_2fa": ("La console d'administration demande la double authentification. Activez-la ci-dessous.", "The admin console requires two-factor authentication. Turn it on below."),
     # coffre-fort
     "nav_vault": ("Coffre-fort", "Document vault"),
+    "nav_g_watch": ("Veille", "Watch"), "nav_g_prepare": ("Préparer l'offre", "Prepare the bid"), "nav_g_account": ("Compte", "Account"),
     "vault_sub": ("Déposez une fois vos pièces administratives : elles sont reconnues dans chaque check-list et vous êtes prévenu avant leur expiration.",
                   "Upload your company documents once: they are recognised in every checklist and you are warned before they expire."),
     "vault_saved": ("Coffre-fort mis à jour.", "Vault updated."),

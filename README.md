@@ -31,6 +31,7 @@ Pour chaque entreprise abonnée, africaine ou étrangère, la plateforme ne gard
 > 📘 **Mettre la plateforme en service :** suivez [docs/MISE_EN_SERVICE.md](docs/MISE_EN_SERVICE.md), pas à pas.
 > 🔐 **Sécurité :** [SECURITY.md](SECURITY.md).
 > 🏷️ **Marque blanche :** [docs/MARQUE_BLANCHE.md](docs/MARQUE_BLANCHE.md).
+> ✨ **Ce qui distingue Opportora :** [docs/FONCTIONNALITES.md](docs/FONCTIONNALITES.md) — coffre-fort des pièces, décision « on y va ou pas », assistant WhatsApp, marchés prévus, attributions et prix de référence, caution de soumission, groupements, rédaction assistée.
 > 🔎 **Dernier audit :** [docs/AUDIT.md](docs/AUDIT.md).
 
 ## Aperçu
@@ -38,8 +39,10 @@ Pour chaque entreprise abonnée, africaine ou étrangère, la plateforme ne gard
 | Accueil | Tableau de bord |
 |---|---|
 | ![Page d'accueil](docs/captures/accueil.png) | ![Tableau de bord](docs/captures/tableau-de-bord.png) |
-| **Fiche d'un appel d'offres** | **Marque blanche : réglage du thème** |
+| **Fiche : décision, caution, prix de référence** | **Marque blanche : réglage du thème** |
 | ![Fiche](docs/captures/fiche-appel-offres.png) | ![Console des marques](docs/captures/marque-theme.png) |
+| **Espace de groupement** | **Coffre-fort des pièces** |
+| ![Groupement](docs/captures/groupement.png) | ![Coffre-fort](docs/captures/coffre-fort.png) |
 
 ## Ouverture internationale
 
