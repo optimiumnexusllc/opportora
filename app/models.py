@@ -469,3 +469,56 @@ class BondRequest(Base):
     provider: Mapped[BondProvider] = relationship()
     tender: Mapped[Tender] = relationship()
     company: Mapped[Company] = relationship()
+
+
+class Consortium(Base):
+    """Groupement d'entreprises formé pour répondre ensemble à un appel d'offres."""
+
+    __tablename__ = "consortia"
+    __table_args__ = (UniqueConstraint("tender_id", "lead_company_id", name="uq_consortia_tender_lead"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tender_id: Mapped[int] = mapped_column(ForeignKey("tenders.id", ondelete="CASCADE"), index=True)
+    lead_company_id: Mapped[int] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(200), default="")
+    status: Mapped[str] = mapped_column(String(20), default="preparation")  # preparation | depose | abandonne
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    tender: Mapped[Tender] = relationship()
+    members: Mapped[list[ConsortiumMember]] = relationship(back_populates="consortium", cascade="all, delete-orphan")
+
+
+class ConsortiumMember(Base):
+    __tablename__ = "consortium_members"
+    __table_args__ = (UniqueConstraint("consortium_id", "company_id", name="uq_consortium_members"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    consortium_id: Mapped[int] = mapped_column(ForeignKey("consortia.id", ondelete="CASCADE"), index=True)
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), index=True)
+    role: Mapped[str] = mapped_column(String(20), default="membre")  # chef_de_file | membre | sous_traitant
+    share_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
+    joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    consortium: Mapped[Consortium] = relationship(back_populates="members")
+    company: Mapped[Company] = relationship()
+
+
+class ConsortiumTask(Base):
+    """Pièce ou tâche du dossier commun, confiée à un membre."""
+
+    __tablename__ = "consortium_tasks"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    consortium_id: Mapped[int] = mapped_column(ForeignKey("consortia.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(500))
+    assignee_company_id: Mapped[int | None] = mapped_column(ForeignKey("companies.id", ondelete="SET NULL"), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="a_faire")  # a_faire | en_cours | fait
+    due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    assignee: Mapped[Company | None] = relationship()
+
+
+class ConsortiumMessage(Base):
+    __tablename__ = "consortium_messages"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    consortium_id: Mapped[int] = mapped_column(ForeignKey("consortia.id", ondelete="CASCADE"), index=True)
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"))
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    text: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    company: Mapped[Company] = relationship()

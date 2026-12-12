@@ -75,7 +75,7 @@ def test_foreign_company_sees_only_tenders_open_to_it_and_finds_local_partner():
                                                                    "message": "<b>Bonjour</b>, groupement ?"})
         assert r.status_code == 200
         with SessionLocal() as db:
-            assert db.scalar(select(PartnerRequest)).message.startswith("<b>")  # stocké brut, échappé à l'affichage
+            assert db.get(PartnerRequest, r.json()["id"]).message.startswith("<b>")  # stocké brut, échappé à l'affichage
 
         client.cookies.set("opp_session", hl["Authorization"].split()[1])
         page = client.get("/app/partenaires").text

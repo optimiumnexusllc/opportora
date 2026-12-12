@@ -1,0 +1,19 @@
+{% extends "layout_app.html" %}
+{% block title %}{{ t('nav_consortia') }} — {{ brand.name }}{% endblock %}
+{% block content %}
+<header class="page-head"><div><h1>{{ t('nav_consortia') }}</h1><p>{{ t('cons_sub') }}</p></div></header>
+{% if rows %}
+<ol class="register">
+{% for c, prog in rows %}
+  <li>
+    <div class="when">{% if c.tender.deadline %}<b>{{ c.tender.deadline.strftime('%d/%m') }}</b>{% endif %}<span>{{ t('cons_st_' ~ c.status) }}</span></div>
+    <div><h3><a href="/app/groupements/{{ c.id }}">{{ c.tender.title }}</a></h3>
+      <div class="meta">{{ c.name }} — {{ t('cons_members', n=c.members|length) }}</div></div>
+    <div class="side-col"><span class="score">{{ prog[0] }}/{{ prog[1] }}</span><span class="muted small">{{ t('cons_pieces') }}</span></div>
+  </li>
+{% endfor %}
+</ol>
+{% else %}
+<div class="empty"><h2>{{ t('cons_empty_t') }}</h2><p>{{ t('cons_empty') }}</p></div>
+{% endif %}
+{% endblock %}

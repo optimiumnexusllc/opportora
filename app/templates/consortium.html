@@ -1,0 +1,70 @@
+{% extends "layout_app.html" %}
+{% from "_macros.html" import csrf_field, due with context %}
+{% block title %}{{ c.name }} — {{ brand.name }}{% endblock %}
+{% block content %}
+<a class="crumb" href="/app/groupements">{{ t('nav_consortia') }}</a>
+<header class="page-head">
+  <div><h1 style="font-size:clamp(21px,2.6vw,28px)">{{ c.name }}</h1>
+  <p><a href="/app/ao/{{ c.tender_id }}">{{ c.tender.title }}</a>{% if c.tender.deadline %} — {{ t('deadline') }} {{ c.tender.deadline.strftime('%d/%m/%Y') }} {{ due(c.tender.deadline, t) }}{% endif %}</p></div>
+  <span class="tag">{{ t('cons_st_' ~ c.status) }}</span>
+</header>
+<div class="dossier">
+  <div>
+    <section class="doc" id="pieces">
+      <h2>{{ t('cons_pieces_title') }}</h2>
+      <p class="small">{{ t('docs_progress', done=done, total=total) }}</p>
+      <div class="progress" aria-hidden="true"><i style="width:{{ (done * 100 / (total or 1))|round|int }}%"></i></div>
+      <div class="table-wrap"><table><thead><tr><th>{{ t('cons_task') }}</th><th>{{ t('cons_assignee') }}</th><th>{{ t('status') }}</th></tr></thead><tbody>
+      {% for task in tasks %}<tr>
+        <td>{{ task.title }}</td>
+        <td>{% if is_lead %}<form method="post" action="/app/groupements/{{ c.id }}/taches/{{ task.id }}">{{ csrf_field() }}
+            <label class="sr-only" for="a{{ task.id }}">{{ t('cons_assignee') }}</label>
+            <select id="a{{ task.id }}" name="assignee" data-autosubmit>{% for m in c.members %}<option value="{{ m.company_id }}" {% if m.company_id == task.assignee_company_id %}selected{% endif %}>{{ m.company.name }}</option>{% endfor %}</select>
+            <noscript><button class="btn small secondary">{{ t('apply') }}</button></noscript></form>
+            {% else %}{{ task.assignee.name if task.assignee else '—' }}{% endif %}</td>
+        <td>{% if is_lead or task.assignee_company_id == user.company_id %}<form method="post" action="/app/groupements/{{ c.id }}/taches/{{ task.id }}">{{ csrf_field() }}
+            <label class="sr-only" for="s{{ task.id }}">{{ t('status') }}</label>
+            <select id="s{{ task.id }}" name="status" data-autosubmit>{% for st in ['a_faire', 'en_cours', 'fait'] %}<option value="{{ st }}" {% if st == task.status %}selected{% endif %}>{{ t('cons_task_' ~ st) }}</option>{% endfor %}</select>
+            <noscript><button class="btn small secondary">{{ t('apply') }}</button></noscript></form>
+            {% else %}<span class="tag {{ '' if task.status == 'fait' else 'plain' }}">{{ t('cons_task_' ~ task.status) }}</span>{% endif %}</td>
+      </tr>{% endfor %}</tbody></table></div>
+      {% if is_lead %}<form method="post" action="/app/groupements/{{ c.id }}/taches" class="filters" style="margin-top:12px">{{ csrf_field() }}
+        <label class="sr-only" for="newtask">{{ t('cons_add_task') }}</label><input id="newtask" name="title" placeholder="{{ t('cons_add_task') }}" required maxlength="500"><button class="btn secondary small">{{ t('cons_add') }}</button></form>{% endif %}
+    </section>
+
+    <section class="doc" id="echanges">
+      <h2>{{ t('cons_messages') }}</h2>
+      {% for msg in messages %}<div class="partner"><p class="small" style="margin:0"><strong>{{ msg.company.name }}</strong> <span class="muted">{{ msg.created_at.strftime('%d/%m %H:%M') }}</span></p><p style="margin:4px 0 0;white-space:pre-line">{{ msg.text }}</p></div>
+      {% else %}<p class="muted small">{{ t('cons_no_messages') }}</p>{% endfor %}
+      <form method="post" action="/app/groupements/{{ c.id }}/messages" style="margin-top:12px">{{ csrf_field() }}
+        <label class="sr-only" for="msg">{{ t('message') }}</label><textarea id="msg" name="text" required maxlength="4000" placeholder="{{ t('cons_message_ph') }}"></textarea>
+        <button class="btn secondary small" style="margin-top:8px">{{ t('cons_send') }}</button></form>
+    </section>
+  </div>
+  <aside>
+    <div class="aside-card">
+      <h2>{{ t('cons_members_title') }}</h2>
+      {% for m in c.members %}<div class="partner">
+        <p class="small" style="margin:0"><strong>{{ m.company.name }}</strong> — {{ country_name(m.company.country, lang) }}<br>{{ t('cons_role_' ~ m.role) }}{% if m.share_pct is not none %} — {{ '%g'|format(m.share_pct) }} %{% endif %}</p>
+        {% if is_lead and m.role != 'chef_de_file' %}<form method="post" action="/app/groupements/{{ c.id }}/membres" class="filters" style="margin-top:6px;flex-wrap:wrap">{{ csrf_field() }}
+          <input type="hidden" name="member_id" value="{{ m.id }}">
+          <select name="role" aria-label="{{ t('cons_role') }}"><option value="membre" {% if m.role == 'membre' %}selected{% endif %}>{{ t('cons_role_membre') }}</option><option value="sous_traitant" {% if m.role == 'sous_traitant' %}selected{% endif %}>{{ t('cons_role_sous_traitant') }}</option></select>
+          <input name="share_pct" value="{{ '%g'|format(m.share_pct) if m.share_pct is not none else '' }}" placeholder="%" aria-label="{{ t('cons_share') }}" style="width:70px">
+          <button class="btn quiet small">{{ t('save') }}</button></form>{% endif %}
+        {% if is_lead and m.role == 'chef_de_file' %}<form method="post" action="/app/groupements/{{ c.id }}/membres" class="filters" style="margin-top:6px">{{ csrf_field() }}<input type="hidden" name="member_id" value="{{ m.id }}"><input name="share_pct" value="{{ '%g'|format(m.share_pct) if m.share_pct is not none else '' }}" placeholder="%" aria-label="{{ t('cons_share') }}" style="width:70px"><button class="btn quiet small">{{ t('save') }}</button></form>{% endif %}
+      </div>{% endfor %}
+      <p class="small muted" style="margin-top:8px">{{ t('cons_shares', n='%g'|format(shares)) }}</p>
+      {% if is_lead and candidates %}<form method="post" action="/app/groupements/{{ c.id }}/membres" style="margin-top:12px">{{ csrf_field() }}
+        <label for="invite" class="small">{{ t('cons_invite') }}</label>
+        <div class="filters"><select id="invite" name="company_id">{% for co in candidates %}<option value="{{ co.id }}">{{ co.name }}</option>{% endfor %}</select><button class="btn secondary small">{{ t('cons_add') }}</button></div></form>
+      {% elif is_lead %}<p class="small muted">{{ t('cons_invite_hint') }} <a href="/app/ao/{{ c.tender_id }}#partenaires">{{ t('partners_title') }}</a></p>{% endif %}
+    </div>
+    {% if is_lead %}<div class="aside-card"><h2>{{ t('cons_status') }}</h2>
+      <form method="post" action="/app/groupements/{{ c.id }}/statut" class="status-form">{{ csrf_field() }}
+        {% if c.status != 'depose' %}<button class="btn" name="status" value="depose">{{ t('cons_mark_submitted') }}</button>{% endif %}
+        {% if c.status != 'abandonne' %}<button class="btn quiet" name="status" value="abandonne">{{ t('cons_mark_abandoned') }}</button>{% endif %}
+        {% if c.status != 'preparation' %}<button class="btn quiet" name="status" value="preparation">{{ t('cons_mark_prep') }}</button>{% endif %}
+      </form></div>{% endif %}
+  </aside>
+</div>
+{% endblock %}

@@ -6,7 +6,7 @@
     {{ logo(brand, '/app') }}
     <nav aria-label="{{ t('nav_main') }}">
       {% set here = request.url.path %}
-      {% for href, label in [('/app', t('nav_tenders')), ('/app/prevus', t('nav_plans')), ('/app/attributions', t('nav_awards')), ('/app/coffre', t('nav_vault')), ('/app/cautions', t('nav_bonds')), ('/app/profil', t('nav_profile')), ('/app/partenaires', t('nav_partners')) if brand.cfg.features.partners else (None, None), ('/app/abonnement', t('nav_billing')), ('/app/securite', t('nav_security'))] if href %}
+      {% for href, label in [('/app', t('nav_tenders')), ('/app/prevus', t('nav_plans')), ('/app/attributions', t('nav_awards')), ('/app/coffre', t('nav_vault')), ('/app/cautions', t('nav_bonds')), ('/app/profil', t('nav_profile')), ('/app/partenaires', t('nav_partners')) if brand.cfg.features.partners else (None, None), ('/app/groupements', t('nav_consortia')) if brand.cfg.features.partners else (None, None), ('/app/abonnement', t('nav_billing')), ('/app/securite', t('nav_security'))] if href %}
         <a href="{{ href }}" {% if here == href or (href == '/app' and here.startswith('/app/ao')) %}aria-current="page"{% endif %}>{{ label }}</a>
       {% endfor %}
       {% if user and user.is_admin %}

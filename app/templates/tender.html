@@ -81,6 +81,7 @@
     {% if brand.cfg.features.partners %}
     <section class="doc" id="partenaires">
       <h2>{{ t('partners_title') }}</h2>
+      {% if match %}<form method="post" action="/app/ao/{{ tender.id }}/groupement" style="margin-bottom:12px">{{ csrf_field() }}<button class="btn secondary small">{{ t('cons_start') }}</button> <span class="small muted">{{ t('cons_start_help') }}</span></form>{% endif %}
       {% if sent == '1' %}<div class="notice" role="status"><p>{{ t('partner_sent') }}</p></div>{% elif sent == '0' %}<div class="notice error" role="alert"><p>{{ t('partner_error') }}</p></div>{% endif %}
       {% if plan.code == 'essentiel' %}<p class="muted">{{ t('partners_upsell') }} <a href="/app/abonnement">{{ t('choose_plan') }}</a></p>
       {% else %}{% for p in partners %}

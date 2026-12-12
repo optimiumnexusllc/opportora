@@ -1,14 +1,16 @@
 {% extends "layout_app.html" %}
+{% from "_macros.html" import csrf_field with context %}
 {% block title %}{{ t('nav_partners') }} — {{ brand.name }}{% endblock %}
 {% block content %}
 <header class="page-head"><div><h1>{{ t('nav_partners') }}</h1><p>{{ t('partners_sub') }}</p></div></header>
 {% if not company.open_to_partnership %}<div class="notice warn"><p>{{ t('partners_not_listed') }} <a href="/app/profil">{{ t('nav_profile') }}</a></p></div>{% endif %}
 <h2 style="font-size:18px">{{ t('requests_received') }}</h2>
 <div class="table-wrap" style="margin-bottom:32px"><table>
-<thead><tr><th>{{ t('date') }}</th><th>{{ t('from') }}</th><th>{{ t('tender') }}</th><th>{{ t('message') }}</th></tr></thead><tbody>
+<thead><tr><th>{{ t('date') }}</th><th>{{ t('from') }}</th><th>{{ t('tender') }}</th><th>{{ t('message') }}</th><th>{{ t('status') }}</th></tr></thead><tbody>
 {% for r in received %}<tr><td class="num nowrap">{{ r.created_at.strftime('%d/%m/%Y') }}</td><td><strong>{{ r.from_company.name }}</strong><br><span class="muted small">{{ country_name(r.from_company.country, lang) }} — <a href="mailto:{{ r.from_company.notify_email }}">{{ r.from_company.notify_email }}</a>{% if r.from_company.website %} — {{ r.from_company.website }}{% endif %}</span></td>
-<td>{% if r.tender %}<a href="/app/ao/{{ r.tender_id }}">{{ r.tender.title|truncate(60) }}</a>{% else %}—{% endif %}</td><td>{{ r.message or '—' }}</td></tr>
-{% else %}<tr><td colspan="4" class="muted">{{ t('none_received') }}</td></tr>{% endfor %}</tbody></table></div>
+<td>{% if r.tender %}<a href="/app/ao/{{ r.tender_id }}">{{ r.tender.title|truncate(60) }}</a>{% else %}—{% endif %}</td><td>{{ r.message or '—' }}</td>
+<td>{% if r.status == 'sent' %}<form method="post" action="/app/partenaires/{{ r.id }}" class="actions">{{ csrf_field() }}<button class="btn small" name="action" value="accept">{{ t('partner_accept') }}</button><button class="btn quiet small" name="action" value="decline">{{ t('partner_decline') }}</button></form>{% else %}{{ t('req_' ~ r.status) }}{% endif %}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">{{ t('none_received') }}</td></tr>{% endfor %}</tbody></table></div>
 <h2 style="font-size:18px">{{ t('requests_sent') }}</h2>
 <div class="table-wrap"><table>
 <thead><tr><th>{{ t('date') }}</th><th>{{ t('to') }}</th><th>{{ t('tender') }}</th><th>{{ t('status') }}</th></tr></thead><tbody>
