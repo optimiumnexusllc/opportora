@@ -257,6 +257,11 @@ fi
 # Tâches planifiées : sauvegarde chaque nuit, bilan de santé chaque matin, mise à jour si activée
 OPP_DIR="$DIR" "$DIR/scripts/opportora" cron-install >/dev/null
 ok "Sauvegarde 03:30 UTC, bilan de santé 06:45 UTC$([ "${OPP_AUTO_UPDATE}" = on ] && echo ", mise à jour automatique 04:15 UTC")"
+# Première sauvegarde tout de suite : le serveur n'attend pas la nuit pour avoir un point de restauration
+if [ -z "$(find "$DIR/backups" -maxdepth 1 -name '*.enc' -print -quit 2>/dev/null)" ]; then
+  if sudo -u deploy OPP_DIR="$DIR" bash "$DIR/scripts/backup.sh" initial >/dev/null; then ok "Sauvegarde initiale effectuée"
+  else warn "Sauvegarde initiale impossible : relancez « opportora backup »."; fi
+fi
 if [ "$DEERFLOW" = 1 ]; then
   sudo -u deploy bash "$DIR/scripts/install_deerflow.sh" || warn "DeerFlow n'a pas pu être installé : relancez « opportora deerflow »."
 fi
