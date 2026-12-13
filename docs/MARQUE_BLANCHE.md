@@ -1,5 +1,9 @@
 # Marque blanche
 
+| Site d'une marque | Réglage du thème, avec aperçu en direct |
+|---|---|
+| ![Site « Sahel Marchés »](captures/marque-sahel-accueil.png) | ![Thème](captures/marque-theme.png) |
+
 Une **marque** est une version d'Opportora aux couleurs d'un partenaire : une chambre de commerce, un cabinet de conseil, une banque, une agence de promotion des investissements… Ses clients ne voient qu'elle : son nom, son logo, son domaine, ses tarifs, ses textes, ses e-mails et son application mobile.
 
 La marque **Opportora** est la marque par défaut. Elle répond sur le domaine principal et sert de modèle aux autres.

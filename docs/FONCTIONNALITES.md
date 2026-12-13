@@ -16,6 +16,8 @@ Neuf fonctions, ajoutées et testées une à une (décembre 2026). Chacune a sa 
 
 ## 1. Supervision des sources et IA
 
+![Console : sources et veille](captures/admin-sources.png)
+
 - Chaque veille enregistre, par source : avis trouvés, erreurs, collectes vides, moteur utilisé.
 - Après deux échecs ou deux collectes vides, la source est confiée à l'agent de navigation Browser-Use. Si la lecture simple échoue, l'agent prend aussi le relais immédiatement.
 - L'exploitant reçoit un e-mail par jour au plus quand une source échoue trois fois de suite ou reste vide sept jours.
@@ -25,12 +27,16 @@ Neuf fonctions, ajoutées et testées une à une (décembre 2026). Chacune a sa 
 
 ## 2. Coffre-fort des pièces administratives
 
+![Coffre-fort des pièces](captures/coffre-fort.png)
+
 - PDF, JPEG ou PNG (reconnus par leur contenu), 10 Mo au plus, chiffrés en base avec une clé dédiée.
 - 16 types de pièces, avec leur validité usuelle (90 jours pour les attestations fiscales et sociales).
 - Dans chaque check-list : pièce prête, expirée, expirant avant la date limite, ou absente.
 - Rappel par e-mail 15 jours avant l'expiration.
 
 ## 3. Décision « on y va ou pas »
+
+![Verdict sur la fiche de l'appel d'offres](captures/decision.png)
 
 - Critères lus dans l'avis, puis dans le dossier d'appel d'offres déposé en PDF (texte natif, ou OCR Tesseract pour les dossiers scannés ; français, anglais, portugais, arabe dans l'image Docker).
 - Caution (montant ou pourcentage), chiffre d'affaires minimum, années d'expérience, marchés similaires, visite obligatoire, validité des offres, groupement autorisé, préférence nationale.
@@ -45,10 +51,14 @@ Commandes : `liste`, `fiche 12`, `pièces 12`, `suivre 12`, `coffre`, `aide`. To
 
 ## 5. Marchés prévus (plans de passation)
 
+![Marchés prévus](captures/marches-prevus.png)
+
 - Import dans la console : CSV, Excel ou PDF ; colonnes reconnues par leur intitulé ; dates au jour, au mois ou au trimestre. Import automatisé : `POST /api/admin/plans`.
 - Rapprochement avec le profil des entreprises ; alerte unique pour les marchés prévus dans les 9 mois ; lien automatique avec l'avis quand il paraît.
 
 ## 6. Base des résultats d'attribution
+
+![Attributions et prix de référence](captures/attributions.png)
 
 - Collecte quotidienne des contrats attribués par la Banque mondiale en Afrique (`finances.worldbank.org`, jeu « Major Contract Awards ») et des attributions des portails OCDS ; import des avis d'attribution nationaux en CSV ou Excel.
 - Recherche, montant médian, fourchette, entreprises qui gagnent le plus, acheteurs les plus actifs.
@@ -58,17 +68,23 @@ Commandes : `liste`, `fiche 12`, `pièces 12`, `suivre 12`, `coffre`, `aide`. To
 
 ## 7. Caution de soumission
 
+![Demandes de caution](captures/cautions.png)
+
 - Montant lu dans le dossier, ou estimé à 2 % du montant (signalé comme estimation) ; durée = validité des offres + 28 jours.
 - Partenaires (banques, assureurs, microfinances, fonds de garantie) déclarés dans la console : pays, montants, taux, frais minimum, délai, commission d'apport, réservation à une marque.
 - Le partenaire répond sans compte, par un lien personnel valable 30 jours (jeton stocké sous forme d'empreinte).
 
 ## 8. Espace de groupement
 
+![Espace de groupement](captures/groupement.png)
+
 - Une demande de mise en relation acceptée crée le groupement, mené par l'entreprise qui l'a proposée.
 - La check-list devient le dossier commun ; le chef de file confie chaque pièce à un membre ; chacun met à jour ses pièces.
 - Rôles, parts (100 % au plus), fil d'échanges, offre déposée reportée chez tous les membres.
 
 ## 9. Rédaction assistée
+
+![Lettre de soumission](captures/redaction.png)
 
 - Modèles préremplis : lettre de soumission (montant en chiffres et en lettres), déclaration sur l'honneur, pouvoir, trame d'offre technique, accord de groupement.
 - Texte modifiable, export Word. La trame d'offre technique peut être rédigée par l'IA, sans invention de références.

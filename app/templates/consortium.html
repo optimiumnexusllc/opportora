@@ -14,7 +14,7 @@
       <h2>{{ t('cons_pieces_title') }}</h2>
       <p class="small">{{ t('docs_progress', done=done, total=total) }}</p>
       <div class="progress" aria-hidden="true"><i style="width:{{ (done * 100 / (total or 1))|round|int }}%"></i></div>
-      <div class="table-wrap"><table><thead><tr><th>{{ t('cons_task') }}</th><th>{{ t('cons_assignee') }}</th><th>{{ t('status') }}</th></tr></thead><tbody>
+      <div class="table-wrap"><table class="tasks"><thead><tr><th>{{ t('cons_task') }}</th><th>{{ t('cons_assignee') }}</th><th>{{ t('status') }}</th></tr></thead><tbody>
       {% for task in tasks %}<tr>
         <td>{{ task.title }}</td>
         <td>{% if is_lead %}<form method="post" action="/app/groupements/{{ c.id }}/taches/{{ task.id }}">{{ csrf_field() }}
