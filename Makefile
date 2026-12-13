@@ -6,8 +6,8 @@ install:      ## dépendances (versions verrouillées) et outils de développeme
 	$(PY) -m pip install -r requirements-dev.txt
 lock:         ## recalcule les fichiers verrouillés après une modification de requirements*.txt
 	$(PY) -m pip install -q uv
-	uv pip compile requirements.txt --universal --python-version 3.12 --generate-hashes --no-header -o requirements.lock
-	uv pip compile requirements.txt requirements-agents.txt --universal --python-version 3.12 --generate-hashes --no-header -o requirements-agents.lock
+	uv pip compile requirements.txt --universal --python-version 3.13 --generate-hashes --no-header -o requirements.lock
+	uv pip compile requirements.txt requirements-agents.txt --universal --python-version 3.13 --generate-hashes --no-header -o requirements-agents.lock
 test:         ## tests automatiques
 	$(PY) -m pytest -q
 e2e:          ## parcours dans un vrai navigateur (Chromium) : client, admin, marque blanche, téléphone

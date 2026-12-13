@@ -18,9 +18,9 @@ jobs:
         ports: ["5432:5432"]
         options: --health-cmd "pg_isready -U opportora" --health-interval 5s --health-retries 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: {python-version: "3.12", cache: pip}
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: {python-version: "3.13", cache: pip}
       - name: Reconnaissance de texte (OCR) pour les tests des dossiers scannés
         run: sudo apt-get update -q && sudo apt-get install -y -q tesseract-ocr tesseract-ocr-fra
       - name: Dépendances (versions verrouillées et empreintes vérifiées, comme l'image de production)
@@ -46,9 +46,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: {python-version: "3.12", cache: pip}
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: {python-version: "3.13", cache: pip}
       - name: Dépendances verrouillées, outils de test et Chromium
         run: |
           pip install --require-hashes -r requirements.lock
