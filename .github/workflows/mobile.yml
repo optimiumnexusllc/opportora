@@ -21,8 +21,8 @@ jobs:
     runs-on: ubuntu-latest
     defaults: {run: {working-directory: mobile}}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with: {node-version: 22, cache: npm, cache-dependency-path: mobile/package-lock.json}
       - run: npm ci
       - run: npm run typecheck
@@ -37,8 +37,8 @@ jobs:
     env:
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with: {node-version: 22, cache: npm, cache-dependency-path: mobile/package-lock.json}
       - run: npm ci
       - name: Builds Android et iOS (EAS)

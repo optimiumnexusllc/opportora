@@ -23,7 +23,7 @@ jobs:
     outputs:
       image: ${{ steps.meta.outputs.image }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: meta
         run: |
           repo=$(echo "$IMAGE" | tr '[:upper:]' '[:lower:]')
@@ -73,7 +73,7 @@ jobs:
           else
             echo "ok=true" >> "$GITHUB_OUTPUT"
           fi
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: steps.cfg.outputs.ok == 'true'
       - name: Clé SSH
         if: steps.cfg.outputs.ok == 'true'
