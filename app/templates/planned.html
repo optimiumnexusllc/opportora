@@ -9,7 +9,7 @@
   <li>
     <div class="when">{% if p.planned_launch %}<b>{{ p.planned_launch.strftime('%m/%Y') }}</b>{% set months = ((p.planned_launch.replace(tzinfo=None) - now.replace(tzinfo=None)).days // 30) %}{% if months > 0 %}<span>{{ t('plans_in_months', n=months) }}</span>{% else %}<span>{{ t('plans_soon') }}</span>{% endif %}{% else %}<span class="muted">{{ t('plans_no_date') }}</span>{% endif %}</div>
     <div>
-      <h3>{{ p.title }}</h3>
+      <h2 class="h3">{{ p.title }}</h2>
       <div class="meta">{{ country_name(p.country, lang) }}{% if p.buyer %} — {{ p.buyer }}{% endif %}{% if p.method %} — {{ p.method }}{% endif %}{% if p.amount %} — <span class="num">{{ money(p.amount, p.currency) }}</span>{% endif %}</div>
       <div class="why">
         {% if p.tender_id %}<a class="tag" href="/app/ao/{{ p.tender_id }}">{{ t('plans_published') }}</a>{% else %}<span class="tag gold">{{ t('plans_not_yet') }}</span>{% endif %}

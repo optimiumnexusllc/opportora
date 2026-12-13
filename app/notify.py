@@ -210,7 +210,7 @@ def deliver_deadline_reminder(company: Company, matches: list[Match]) -> dict:
         f"<tr><td style='padding:8px 0;border-bottom:1px solid #DCE1E8'><a href='{bv.base_url}/app/ao/{m.tender.id}'>"
         f"{e(m.tender.title)}</a></td><td style='padding:8px 0 8px 16px;border-bottom:1px solid #DCE1E8;white-space:nowrap;"
         f"color:{bv.cfg.theme.danger};font-weight:700'>{m.tender.deadline:%d/%m/%Y}</td></tr>" for m in matches)
-    body = f"<p>{t('reminder_intro', n=len(matches))}</p><table style='width:100%;border-collapse:collapse'>{rows}</table>"
+    body = f"<p>{t('reminder_intro', n=len(matches))}</p><table role='presentation' style='width:100%;border-collapse:collapse'>{rows}</table>"
     subject = t("reminder_subject", app=bv.name, n=len(matches))
     text = "\n".join([t("reminder_intro", n=len(matches)), ""] + [
         f"- {m.tender.title[:120]} — {m.tender.deadline:%d/%m/%Y} — {bv.base_url}/app/ao/{m.tender.id}" for m in matches])
@@ -306,7 +306,7 @@ def send_plan_alert(company: Company, matches: list) -> bool:
         f"{m.plan.planned_launch:%m/%Y}</td></tr>" if m.plan.planned_launch else
         f"<tr><td style='padding:8px 0;border-bottom:1px solid #DCE1E8' colspan='2'><strong>{e(m.plan.title[:160])}</strong></td></tr>"
         for m in matches[:15])
-    body = (f"<p>{t('plans_mail_intro', n=len(matches))}</p><table style='width:100%;border-collapse:collapse'>{rows}</table>"
+    body = (f"<p>{t('plans_mail_intro', n=len(matches))}</p><table role='presentation' style='width:100%;border-collapse:collapse'>{rows}</table>"
             f"<p><a href='{bv.base_url}/app/prevus'>{t('nav_plans')}</a></p>")
     text = t("plans_mail_intro", n=len(matches)) + "\n" + "\n".join(f"- {m.plan.title[:120]}" for m in matches[:15])
     return send_email(company.notify_email, subject, _layout(bv, lang, subject, body), bv, text)

@@ -20,6 +20,12 @@ A11Y = """() => {
       || el.closest('label');
     if (!labelled) problems.push('champ sans libellé : ' + (el.name || el.id || el.type));
   });
+  let last = 0;
+  document.querySelectorAll('h1, h2, h3, h4, h5, h6').forEach(h => {
+    const level = +h.tagName[1];
+    if (last && level > last + 1) problems.push('titre h' + last + ' suivi de h' + level + ' : ' + h.textContent.trim().slice(0, 40));
+    last = level;
+  });
   document.querySelectorAll('a, button').forEach(el => {
     if (!(el.textContent.trim() || el.getAttribute('aria-label') || el.querySelector('img[alt]:not([alt=""])')))
       problems.push('lien ou bouton sans texte : ' + el.outerHTML.slice(0, 80));
@@ -98,21 +104,23 @@ def test_word_document_download(client_page, ids):
     assert dl.value.suggested_filename.endswith(".docx")
 
 
-@pytest.mark.parametrize("path", CLIENT_PAGES)
-def test_client_pages_have_no_js_error_and_basic_accessibility(client_page, path):
-    visit(client_page, path)
+@pytest.mark.parametrize("path", CLIENT_PAGES + ["/app/ao/{tender}", "/app/ao/{tender}/redaction/lettre_soumission",
+                                                 "/app/groupements/{consortium}"])
+def test_client_pages_have_no_js_error_and_basic_accessibility(client_page, ids, path):
+    visit(client_page, path.format(**ids))
     assert client_page.evaluate(A11Y) == []
     assert client_page.errors == []
 
 
-def test_logout_closes_the_session(client_page):
-    visit(client_page, "/app")
-    cookies = client_page.context.cookies()
-    with client_page.expect_navigation():
-        client_page.locator("form[action='/deconnexion'] button").first.click()
-    client_page.context.add_cookies(cookies)  # cookie copié avant la déconnexion
-    visit(client_page, "/app")
-    assert "/connexion" in client_page.url
+def test_logout_closes_the_session(fresh_client_page):
+    page = fresh_client_page
+    visit(page, "/app")
+    cookies = page.context.cookies()
+    with page.expect_navigation():
+        page.locator("form[action='/deconnexion'] button").first.click()
+    page.context.add_cookies(cookies)  # cookie copié avant la déconnexion
+    visit(page, "/app")
+    assert "/connexion" in page.url
 
 
 # --- Public et marque blanche -------------------------------------------------------------------------
@@ -142,6 +150,15 @@ def test_white_label_site_is_served_on_its_domain(anonymous_page):
                                   "/admin/plans", "/admin/attributions", "/admin/cautions", "/admin/audit"])
 def test_admin_pages(admin_page, path):
     visit(admin_page, path)
+    assert admin_page.evaluate(A11Y) == []
+    assert admin_page.errors == []
+
+
+@pytest.mark.parametrize("tab", ["identite", "theme", "contenus", "domaines", "fonctions", "couverture", "tarifs", "emails",
+                                 "legal", "paiements", "mobile", "seo", "equipe", "avance"])
+def test_brand_console_tabs_accessibility(admin_page, tab):
+    visit(admin_page, f"/admin/marques/sahel?tab={tab}")
+    assert admin_page.evaluate(A11Y) == []
     assert admin_page.errors == []
 
 

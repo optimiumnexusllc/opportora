@@ -10,6 +10,10 @@
   --accent-tint: color-mix(in srgb, var(--accent) 12%, var(--surface));
   --danger-tint: color-mix(in srgb, var(--danger) 9%, var(--surface));
   --focus: color-mix(in srgb, var(--primary) 70%, var(--ink));
+  /* Contour des champs de saisie : au moins 3:1 sur les fonds (WCAG 1.4.11) */
+  --field-border: color-mix(in srgb, var(--ink) 55%, var(--surface));
+  /* Or utilisé comme texte : assombri pour atteindre 4,5:1 (WCAG 1.4.3) */
+  --accent-text: color-mix(in srgb, var(--accent) 70%, var(--ink));
   --s1: calc(4px * var(--space)); --s2: calc(8px * var(--space)); --s3: calc(12px * var(--space));
   --s4: calc(16px * var(--space)); --s5: calc(24px * var(--space)); --s6: calc(32px * var(--space));
   --s7: calc(48px * var(--space)); --s8: calc(72px * var(--space));
@@ -31,7 +35,7 @@ a:hover { text-decoration-thickness: 2px; }
 h1, h2, h3, h4 { font-family: var(--font-heading); line-height: 1.2; margin: 0 0 var(--s3); letter-spacing: -.01em; }
 h1 { font-size: clamp(30px, 4.4vw, 46px); font-weight: 750; letter-spacing: -.022em; }
 h2 { font-size: clamp(22px, 2.4vw, 28px); font-weight: 700; }
-h3 { font-size: 18px; font-weight: 700; }
+h3, h2.h3 { font-size: 18px; font-weight: 700; }
 h4 { font-size: 16px; font-weight: 650; }
 p { margin: 0 0 var(--s4); max-width: var(--measure); }
 small, .small { font-size: 14px; }
@@ -73,15 +77,15 @@ label, .label { display: block; font-weight: 650; font-size: 14px; margin-bottom
 .hint { display: block; font-weight: 400; color: var(--muted); font-size: 13.5px; margin-top: 2px; }
 input[type=text], input[type=email], input[type=password], input[type=number], input[type=url], input[type=search],
 input[type=date], input:not([type]), select, textarea {
-  width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: var(--radius);
+  width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--field-border); border-radius: var(--radius);
   background: var(--surface); color: var(--ink); font: 400 16px/1.4 var(--font);
 }
 textarea { min-height: 92px; resize: vertical; }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--primary);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 22%, transparent); }
-input[type=color] { width: 52px; height: 44px; padding: 3px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); }
+input[type=color] { width: 52px; height: 44px; padding: 3px; border: 1px solid var(--field-border); border-radius: var(--radius); background: var(--surface); }
 input[type=file] { width: 100%; min-height: 44px; padding: 5px; font: 400 15px/1.4 var(--font); color: var(--muted);
-  border: 1px dashed var(--line-strong); border-radius: var(--radius); background: var(--surface); }
+  border: 1px dashed var(--field-border); border-radius: var(--radius); background: var(--surface); }
 input[type=file]::file-selector-button { margin-right: 10px; padding: 7px 12px; font: 600 14px/1.2 var(--font); color: var(--ink);
   background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius); cursor: pointer; }
 input[type=file]:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
@@ -141,7 +145,7 @@ tbody tr:hover { background: color-mix(in srgb, var(--primary) 3%, var(--surface
 .site-foot { border-top: 1px solid var(--line); background: var(--surface); font-size: 14px; color: var(--muted); }
 .site-foot .in { max-width: 1160px; margin: 0 auto; padding: var(--s6) var(--s5); display: grid; gap: var(--s5);
   grid-template-columns: 2fr 1fr 1fr; }
-.site-foot h4 { color: var(--ink); font-size: 14px; margin-bottom: var(--s2); }
+.site-foot h4, .site-foot h2.foot-title { color: var(--ink); font-size: 14px; font-weight: 650; margin-bottom: var(--s2); }
 .site-foot ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s1); }
 .site-foot a { color: var(--ink); }
 .powered { font-size: 13px; }
@@ -164,7 +168,7 @@ tbody tr:hover { background: color-mix(in srgb, var(--primary) 3%, var(--surface
 .avis .ref { font-size: 13px; color: var(--muted); display: flex; justify-content: space-between; gap: var(--s3);
   border-bottom: 1px solid var(--line); padding-bottom: var(--s2); margin-bottom: var(--s3); font-variant-numeric: tabular-nums; }
 .avis .seal ~ .ref { padding-right: 92px; }
-.avis h3 { font-size: 19px; margin-bottom: var(--s2); max-width: 24ch; }
+.avis h3, .avis h2.h3 { font-size: 19px; margin-bottom: var(--s2); max-width: 24ch; }
 .avis dl { display: grid; grid-template-columns: auto 1fr; gap: 2px var(--s3); margin: var(--s3) 0; font-size: 14px; }
 .avis dt { color: var(--muted); }
 .avis dd { margin: 0; font-weight: 600; }
@@ -186,7 +190,7 @@ tbody tr:hover { background: color-mix(in srgb, var(--primary) 3%, var(--surface
 .band > .sub { color: var(--muted); margin-bottom: var(--s5); }
 .steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s5); counter-reset: step; }
 .steps li { counter-increment: step; border-top: 3px solid var(--ink); padding-top: var(--s3); }
-.steps li::before { content: counter(step); font: 800 15px/1 var(--font-heading); color: var(--accent); display: block; margin-bottom: var(--s2);
+.steps li::before { content: counter(step); font: 800 15px/1 var(--font-heading); color: var(--accent-text); display: block; margin-bottom: var(--s2);
   font-variant-numeric: tabular-nums; }
 .steps p { color: color-mix(in srgb, var(--ink) 80%, var(--surface)); font-size: 15.5px; }
 .split { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s7); align-items: start; }
@@ -263,7 +267,7 @@ tbody tr:hover { background: color-mix(in srgb, var(--primary) 3%, var(--surface
 .register .when b { display: block; font: 750 22px/1.1 var(--font-heading); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
 .register .when.soon b { color: var(--danger); }
 .register .when.past { color: var(--muted); }
-.register h3 { font-size: 16.5px; font-weight: 650; margin: 0 0 4px; line-height: 1.35; }
+.register h3, .register h2.h3 { font-size: 16.5px; font-weight: 650; margin: 0 0 4px; line-height: 1.35; }
 .register h3 a { color: var(--ink); text-decoration: none; }
 .register h3 a:hover { color: var(--primary); text-decoration: underline; }
 .register .meta { color: var(--muted); font-size: 14px; }
@@ -289,7 +293,7 @@ tbody tr:hover { background: color-mix(in srgb, var(--primary) 3%, var(--surface
 .checklist form { margin: 0; }
 .checklist button { all: unset; box-sizing: border-box; cursor: pointer; display: flex; gap: var(--s3); width: 100%; padding: 10px var(--s1); align-items: flex-start; }
 .checklist button:focus-visible { outline: 3px solid var(--focus); outline-offset: -2px; }
-.checklist .box { flex: none; width: 20px; height: 20px; margin-top: 2px; border: 1.5px solid var(--line-strong); border-radius: 4px; background: var(--surface);
+.checklist .box { flex: none; width: 20px; height: 20px; margin-top: 2px; border: 1.5px solid var(--field-border); border-radius: 4px; background: var(--surface);
   display: grid; place-items: center; }
 .checklist .done .box { background: var(--primary); border-color: var(--primary); }
 .checklist .done .box::after { content: ""; width: 10px; height: 5px; border: 2px solid var(--on-primary); border-top: 0; border-right: 0; transform: rotate(-45deg) translate(1px, -1px); }
@@ -363,7 +367,7 @@ tbody tr:hover { background: color-mix(in srgb, var(--primary) 3%, var(--surface
 
 /* ================================================================ erreurs ==== */
 .error-page { max-width: 560px; margin: var(--s8) auto; padding: 0 var(--s5); }
-.error-page .code { font: 800 15px/1 var(--font-heading); color: var(--accent); font-variant-numeric: tabular-nums; margin-bottom: var(--s3); }
+.error-page .code { font: 800 15px/1 var(--font-heading); color: var(--accent-text); font-variant-numeric: tabular-nums; margin-bottom: var(--s3); }
 
 /* =========================================================== petits écrans ==== */
 @media (max-width: 980px) {
@@ -444,3 +448,7 @@ tbody tr:hover { background: color-mix(in srgb, var(--primary) 3%, var(--surface
 table.tasks td:nth-child(2) { min-width: 11rem; }
 table.tasks td:nth-child(3) { min-width: 8.5rem; white-space: nowrap; }
 table.tasks select { width: 100%; }
+
+/* Taille des cibles (WCAG 2.5.8) : liens isolés ou empilés, au moins 24 px de hauteur cliquable */
+.site-head nav a:not(.btn), .site-foot a, .crumb, .criteria a, .aside-card p.small > a:only-child {
+  display: inline-flex; align-items: center; min-height: 24px; }

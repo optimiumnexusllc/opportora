@@ -22,7 +22,7 @@
     {% if brand.cfg.features.powered_by and not brand.is_default %}<p class="powered">{{ t('powered_by') }} Opportora</p>{% endif %}
   </div>
   <div>
-    <h4>{{ t('contact') }}</h4>
+    <h2 class="foot-title">{{ t('contact') }}</h2>
     <ul>
       <li><a href="mailto:{{ brand.cfg.content.support_email }}">{{ brand.cfg.content.support_email }}</a></li>
       {% if brand.cfg.content.support_phone %}<li>{{ brand.cfg.content.support_phone }}</li>{% endif %}
@@ -31,7 +31,7 @@
     </ul>
   </div>
   <div>
-    <h4>{{ t('information') }}</h4>
+    <h2 class="foot-title">{{ t('information') }}</h2>
     <ul>
       <li><a href="/mentions-legales">{{ t('legal_notice') }}</a></li>
       <li><a href="/cgu">{{ t('terms') }}</a></li>

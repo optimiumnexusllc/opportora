@@ -7,7 +7,7 @@
 {% for c, prog in rows %}
   <li>
     <div class="when">{% if c.tender.deadline %}<b>{{ c.tender.deadline.strftime('%d/%m') }}</b>{% endif %}<span>{{ t('cons_st_' ~ c.status) }}</span></div>
-    <div><h3><a href="/app/groupements/{{ c.id }}">{{ c.tender.title }}</a></h3>
+    <div><h2 class="h3"><a href="/app/groupements/{{ c.id }}">{{ c.tender.title }}</a></h2>
       <div class="meta">{{ c.name }} — {{ t('cons_members', n=c.members|length) }}</div></div>
     <div class="side-col"><span class="score">{{ prog[0] }}/{{ prog[1] }}</span><span class="muted small">{{ t('cons_pieces') }}</span></div>
   </li>

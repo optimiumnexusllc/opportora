@@ -41,19 +41,34 @@ def browser(ids):  # les données de démonstration sont créées avant le déma
         b.close()
 
 
-def _context(browser, fmt, account):
-    ctx = browser.new_context(locale="fr-FR", timezone_id="Africa/Abidjan", **fmt)
+def _login(page, account):
+    email, pwd = (demo.DEMO_EMAIL, demo.DEMO_PASSWORD) if account == "demo" else (demo.ADMIN_EMAIL, demo.ADMIN_PASSWORD)
+    page.goto(f"{BASE}/connexion")
+    page.fill("#email", email)
+    page.fill("#password", pwd)
+    with page.expect_navigation():
+        page.click("form .btn")
+
+
+_STATES: dict = {}  # une seule connexion par compte : la limite anti-force brute (30 essais / 10 min) reste active
+
+
+def _context(browser, fmt, account, fresh=False):
+    state = None
+    if account and not fresh:
+        if account not in _STATES:
+            ctx = browser.new_context(locale="fr-FR")
+            _login(ctx.new_page(), account)
+            _STATES[account] = ctx.storage_state()
+            ctx.close()
+        state = _STATES[account]
+    ctx = browser.new_context(locale="fr-FR", timezone_id="Africa/Abidjan", storage_state=state, **fmt)
     page = ctx.new_page()
     errors: list[str] = []
     page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
     page.on("pageerror", lambda e: errors.append(str(e)))
-    if account:
-        email, pwd = (demo.DEMO_EMAIL, demo.DEMO_PASSWORD) if account == "demo" else (demo.ADMIN_EMAIL, demo.ADMIN_PASSWORD)
-        page.goto(f"{BASE}/connexion")
-        page.fill("#email", email)
-        page.fill("#password", pwd)
-        with page.expect_navigation():
-            page.click("form .btn")
+    if account and fresh:
+        _login(page, account)
     page.errors = errors  # erreurs JavaScript et violations de la politique de sécurité du contenu
     return ctx, page
 
@@ -82,5 +97,13 @@ def phone_page(browser, ids):
 @pytest.fixture
 def anonymous_page(browser, ids):
     ctx, page = _context(browser, demo.DESKTOP, None)
+    yield page
+    ctx.close()
+
+
+@pytest.fixture
+def fresh_client_page(browser, ids):
+    """Session propre au test (pour la déconnexion, qui ferme la session côté serveur)."""
+    ctx, page = _context(browser, demo.DESKTOP, "demo", fresh=True)
     yield page
     ctx.close()

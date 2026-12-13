@@ -50,7 +50,7 @@
       {% if tn.deadline %}<b>{{ tn.deadline.strftime('%d/%m') }}</b>{{ due(tn.deadline, t) }}{% else %}<span class="muted">{{ t('deadline') }}<br>{{ t('to_check') }}</span>{% endif %}
     </div>
     <div>
-      <h3><a href="/app/ao/{{ tn.id }}">{{ tn.title }}</a></h3>
+      <h2 class="h3"><a href="/app/ao/{{ tn.id }}">{{ tn.title }}</a></h2>
       <div class="meta">{{ country_name(tn.country, lang) }}{% if tn.buyer %} — {{ tn.buyer }}{% endif %}{% if tn.amount %} — <span class="num">{{ money(tn.amount, tn.currency) }}</span>{% endif %}</div>
       <div class="why">
         {% set vd = verdicts.get(m.id) %}{% if vd %}<span class="tag verdict-{{ vd }}">{{ t('gng_tag_' ~ vd) }}</span>{% endif %}

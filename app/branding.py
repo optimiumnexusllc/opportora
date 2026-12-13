@@ -233,11 +233,22 @@ def readable_on(bg: str) -> str:
     return "#FFFFFF" if contrast(bg, "#FFFFFF") >= contrast(bg, "#14213D") else "#14213D"
 
 
+def mix(a: str, b: str, share_a: float) -> str:
+    """Équivalent de color-mix(in srgb, a share_a, b) du CSS : sert à contrôler les couleurs dérivées."""
+    ca = [int(a[i:i + 2], 16) for i in (1, 3, 5)]
+    cb = [int(b[i:i + 2], 16) for i in (1, 3, 5)]
+    return "#" + "".join(f"{round(x * share_a + y * (1 - share_a)):02X}" for x, y in zip(ca, cb, strict=True))
+
+
 def theme_warnings(t: Theme) -> list[str]:
-    """Contrôles d'accessibilité (WCAG 2.2) affichés dans la console avant publication."""
+    """Contrôles d'accessibilité (WCAG 2.2) affichés dans la console avant publication, y compris pour les
+    couleurs que la feuille de style dérive du thème (texte secondaire, bordure des champs)."""
     out = []
     for label, fg, bg, need in (
         ("Texte sur le fond de page", t.ink, t.paper, 7.0),
+        ("Texte secondaire (aides, dates) sur le fond de page", mix(t.ink, t.surface, 0.66), t.paper, 4.5),
+        ("Liens et actions sur le fond de page", t.primary, t.paper, 4.5),
+        ("Bordure des champs de saisie sur le fond de page", mix(t.ink, t.surface, 0.55), t.paper, 3.0),
         ("Texte sur les documents", t.ink, t.surface, 7.0),
         ("Liens et actions sur les documents", t.primary, t.surface, 4.5),
         ("Texte des boutons", readable_on(t.primary), t.primary, 4.5),
