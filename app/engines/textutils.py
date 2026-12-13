@@ -74,8 +74,13 @@ def extract_deadline(text: str) -> datetime | None:
     hints = [m.start() for m in _DEADLINE_HINT.finditer(t)]
     if hints:
         best = min(dates, key=lambda d: min(abs(d[0] - h) if d[0] >= h else 10_000 + h - d[0] for h in hints))
-        return best[1]
-    return max(d[1] for d in dates)
+        return end_of_day(best[1])
+    return end_of_day(max(d[1] for d in dates))
+
+
+def end_of_day(d: datetime) -> datetime:
+    """Une date limite sans heure vaut jusqu'à la fin du jour : sinon le marché paraît expiré dès 00:00 UTC."""
+    return d.replace(hour=23, minute=59, second=59, microsecond=0)
 
 
 def extract_published(text: str) -> datetime | None:

@@ -13,16 +13,20 @@ import httpx
 from ..countries import COUNTRIES, code_from_name, world_code_from_name, zone_of
 from .base import RawTender, Source
 from .collector_http import HEADERS
+from .textutils import end_of_day
 
 
-def _date(value) -> datetime | None:
+def _date(value, deadline: bool = False) -> datetime | None:
+    """Date d'une API ; pour une date limite donnée sans heure, la fin du jour (voir textutils.end_of_day)."""
     if not value:
         return None
     text = str(value).strip().replace("Z", "+00:00")
     for fmt in (None, "%d-%b-%Y", "%Y-%m-%d", "%d/%m/%Y", "%b %d, %Y"):
         try:
             d = datetime.fromisoformat(text) if fmt is None else datetime.strptime(text[:11], fmt)
-            return d if d.tzinfo else d.replace(tzinfo=UTC)
+            d = d if d.tzinfo else d.replace(tzinfo=UTC)
+            date_only = fmt is not None or ("T" not in text and ":" not in text)
+            return end_of_day(d) if deadline and date_only else d
         except ValueError:
             continue
     return None
@@ -83,7 +87,7 @@ class WorldBankCollector:
                 reference=_first(n, "bid_reference_no", "id"),
                 buyer=_first(n, "contact_organization", "borrower", "project_name"),
                 published_at=_date(_first(n, "noticedate", "submission_date")),
-                deadline=_date(_first(n, "submission_deadline_date", "deadline_date")),
+                deadline=_date(_first(n, "submission_deadline_date", "deadline_date"), deadline=True),
                 text=f"{ntype}. Projet : {_first(n, 'project_name')} ({_first(n, 'project_id')}). "
                      f"Méthode : {_first(n, 'procurement_method_name', 'procurement_method')}. "
                      f"{_first(n, 'notice_text')}"[:20000],
@@ -135,7 +139,7 @@ class OCDSCollector:
                 reference=t.get("id") or rel.get("ocid", ""),
                 buyer=(rel.get("buyer") or {}).get("name") or (t.get("procuringEntity") or {}).get("name", ""),
                 published_at=_date(rel.get("date")),
-                deadline=_date((t.get("tenderPeriod") or {}).get("endDate")),
+                deadline=_date((t.get("tenderPeriod") or {}).get("endDate"), deadline=True),
                 amount=float(value) if value else None,
                 text=f"{t.get('description', '')}\nCatégorie : {t.get('mainProcurementCategory', '')}"
                      f"\nMéthode : {t.get('procurementMethodDetails') or t.get('procurementMethod', '')}",

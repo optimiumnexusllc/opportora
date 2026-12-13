@@ -3,9 +3,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from . import health
@@ -262,7 +265,46 @@ def send_reminders(db: Session, deadline_days: int = 3, trial_days: int = 3) -> 
     return stats
 
 
+RUN_LOCK_KEY = 7_017_210  # verrou consultatif PostgreSQL : une seule veille à la fois, tous processus confondus
+_LOCAL_RUN_LOCK = threading.Lock()
+
+
+@contextmanager
+def single_run() -> Iterator[bool]:
+    """Vrai si cette veille a pris le verrou. Le planificateur, le bouton de la console et l'API peuvent la
+    lancer en même temps : deux veilles parallèles inséreraient les mêmes avis (violation d'unicité) et
+    enverraient deux fois les alertes et les rappels. Le verrou PostgreSQL est tenu par une connexion dédiée,
+    car un verrou de session appartient à la connexion et la session ORM rend la sienne au pool à chaque commit."""
+    from .db import engine
+
+    if engine.dialect.name != "postgresql":
+        got = _LOCAL_RUN_LOCK.acquire(blocking=False)
+        try:
+            yield got
+        finally:
+            if got:
+                _LOCAL_RUN_LOCK.release()
+        return
+    with engine.connect() as conn:
+        got = bool(conn.scalar(text("SELECT pg_try_advisory_lock(:k)"), {"k": RUN_LOCK_KEY}))
+        conn.commit()
+        try:
+            yield got
+        finally:
+            if got:
+                conn.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": RUN_LOCK_KEY})
+                conn.commit()
+
+
 async def run_daily(source_ids: list[str] | None = None, send: bool = True) -> dict:
+    with single_run() as got:
+        if not got:
+            log.warning("veille ignorée : une autre veille est déjà en cours")
+            return {"stats": {}, "errors": ["veille déjà en cours"], "skipped": True}
+        return await _run_daily(source_ids, send)
+
+
+async def _run_daily(source_ids: list[str] | None, send: bool) -> dict:
     s = get_settings()
     sources = [x for x in load_sources() if not source_ids or x.id in source_ids]
     with SessionLocal() as db:

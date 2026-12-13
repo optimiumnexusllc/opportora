@@ -137,3 +137,14 @@ Les 136 routes (couples chemin et méthode) ont été recensées automatiquement
 8. **Confiance globale :** élevée sur le code de l'application ; moyenne sur l'exploitation réelle, d'où le test d'intrusion recommandé.
 
 Toutes les catégories de l'OWASP Top 10 ont été examinées (A01 à A10) ; aucune n'a été écartée.
+
+## Contre-expertise (13/12/2026)
+
+Seconde passe avec la grille finecomb, sur les dimensions que l'audit ci-dessus ne couvrait pas : temps et horloges (17), concurrence (18), états et transactions (12, 23).
+
+| # | Constat | Gravité | Correction | Test |
+| --- | --- | --- | --- | --- |
+| C1 | Une date limite sans heure (« 20/01/2027 ») était enregistrée à 00:00 UTC : le jour même de la clôture, le marché était classé expiré, retiré des correspondances et des alertes, et le rappel J-3 partait un jour trop tôt. | Moyenne (fonctionnelle) | `textutils.end_of_day` : une date limite sans heure vaut jusqu'à 23:59:59 UTC, pour le texte des avis comme pour les API (Banque mondiale, OCDS). Les heures données par la source sont gardées. | `tests/test_veille_temps.py` |
+| C2 | Deux veilles pouvaient tourner en même temps (planificateur, bouton de la console, `POST /api/admin/run`) : mêmes avis insérés deux fois (échec sur la contrainte d'unicité) et alertes ou rappels envoyés deux fois. `max_instances=1` ne protégeait que le planificateur. | Moyenne (intégrité, envoi en double) | `pipeline.single_run` : verrou consultatif PostgreSQL tenu par une connexion dédiée (un verrou de session appartient à la connexion) ; une veille lancée pendant une autre est ignorée et journalisée. | `tests/test_veille_temps.py` (dont un test sur PostgreSQL réel) |
+
+Le scan multi-agents Claude Security n'a pas été lancé dans cette passe : il demande une confirmation explicite de son coût en temps et en jetons.
