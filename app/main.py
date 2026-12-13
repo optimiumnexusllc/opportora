@@ -1,13 +1,14 @@
 """Application web + API de Opportora (FastAPI)."""
 from __future__ import annotations
 
+import json
 import logging
 import re
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 
 from fastapi import BackgroundTasks, Depends, FastAPI, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, EmailStr
@@ -197,6 +198,7 @@ def money(amount: float | None, currency: str) -> str:
 
 
 templates.env.globals["money"] = money
+templates.env.globals["RETENTION"] = __import__("app.privacy", fromlist=["RETENTION"]).RETENTION
 # Liens venus des portails collectés : seulement http(s), jamais javascript: ou data:
 templates.env.filters["http_url"] = lambda u: u if re.match(r"https?://", u or "", re.I) else ""
 
@@ -1215,12 +1217,18 @@ LEGAL_PAGES = {"mentions-legales": ("mentions", "Mentions légales"), "cgu": ("c
                "confidentialite": ("confidentialite", "Politique de confidentialité")}
 
 
+LEGAL_TITLES_EN = {"mentions": "Legal notice", "cgu": "Terms of use", "confidentialite": "Privacy policy"}
+
+
 @app.get("/mentions-legales", response_class=HTMLResponse)
 @app.get("/cgu", response_class=HTMLResponse)
 @app.get("/confidentialite", response_class=HTMLResponse)
 def web_legal(request: Request, db: Session = Depends(get_db)):
     key, title = LEGAL_PAGES[request.url.path.strip("/")]
-    return page(request, "legal.html", _web_user(request, db), page=key, title=title, updated="12/12/2026")
+    user = _web_user(request, db)
+    if detect_lang(request, user, current_brand(request, user)) == "en":
+        title = LEGAL_TITLES_EN[key]
+    return page(request, "legal.html", user, page=key, title=title, updated="13/12/2026")
 
 
 # ------------------------------------------------------------ Sécurité du compte ---
@@ -1346,6 +1354,25 @@ def web_delete_account(request: Request, password: str = Form(...), confirm: str
     r.delete_cookie(session_cookie_name(), path="/", secure=settings.base_url.startswith("https"), httponly=True,
                     samesite="lax")
     return r
+
+
+@app.post("/app/securite/export", dependencies=CSRF)
+def web_export_data(request: Request, password: str = Form(...), db: Session = Depends(get_db)):
+    """Droit d'accès et de portabilité : les données de l'entreprise en JSON (mot de passe redemandé)."""
+    from . import privacy
+
+    user = _web_user(request, db)
+    if not user:
+        return RedirectResponse("/connexion", status_code=303)
+    rate_limit(request, f"export:{user.id}", 5, 3600)
+    if not verify_password(password, user.password_hash):
+        audit(db, "data_export_refused", request, user)
+        return RedirectResponse("/app/securite?error=export", status_code=303)
+    data = privacy.export_company(db, user)
+    audit(db, "data_export", request, user, target=f"company:{user.company_id}")
+    name = f"opportora-donnees-{datetime.now(UTC):%Y%m%d}.json"
+    return Response(json.dumps(data, ensure_ascii=False, indent=2), media_type="application/json",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
 
 
 def company_data_models() -> list:

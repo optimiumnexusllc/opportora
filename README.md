@@ -286,6 +286,7 @@ Le détail et la procédure pour signaler une faille : [SECURITY.md](SECURITY.md
 | [docs/AUDIT.md](docs/AUDIT.md) | Dernier audit de la plateforme |
 | [docs/AUDIT_SECURITE.md](docs/AUDIT_SECURITE.md) | Audit de sécurité : 19 constats, corrections et tests |
 | [docs/MODELE_MENACES.md](docs/MODELE_MENACES.md) | Modèle de menaces STRIDE et LINDDUN |
+| [docs/CONFORMITE.md](docs/CONFORMITE.md) | Données personnelles : registre des traitements, démarches avant l'ouverture, procédure en cas d'incident |
 | [docs/SEO.md](docs/SEO.md) | Référencement : réglages en place, étapes après la mise en ligne, pistes de contenu |
 | [SECURITY.md](SECURITY.md) | Mesures de sécurité et signalement des failles |
 

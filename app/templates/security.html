@@ -56,6 +56,17 @@
 </section>
 
 <section class="settings-section">
+  <header><h2>{{ t('export_title') }}</h2><p>{{ t('export_explain') }}</p></header>
+  <div class="panel">
+    {% if error == 'export' %}<div class="notice error" role="alert"><p>{{ t('export_error') }}</p></div>{% endif %}
+    <form method="post" action="/app/securite/export">{{ csrf_field() }}
+      <div class="field" style="max-width:320px"><label for="expp">{{ t('current_password') }}</label><input id="expp" type="password" name="password" autocomplete="current-password" required></div>
+      <button class="btn secondary">{{ t('export_btn') }}</button>
+    </form>
+  </div>
+</section>
+
+<section class="settings-section">
   <header><h2>{{ t('delete_title') }}</h2><p>{{ t('delete_explain') }}</p></header>
   <div class="panel danger-zone">
     <form method="post" action="/app/securite/supprimer-compte">{{ csrf_field() }}

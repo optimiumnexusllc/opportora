@@ -4,7 +4,7 @@
 {% block content %}{% set L = brand.cfg.legal %}
 <article class="legal">
 <h1>{{ title }}</h1>
-<p class="muted">Dernière mise à jour : {{ updated }}</p>
+<p class="muted">{{ "Last updated" if lang == "en" else "Dernière mise à jour" }} : {{ updated }}</p>
 {% if page == 'mentions' %}
 <h2>Éditeur</h2>
 <p>{{ brand.name }} est édité par <strong>{{ L.legal_name }}</strong>, {{ L.legal_form }}, {{ L.registration }}.<br>
@@ -28,20 +28,8 @@ Directeur de la publication : {{ L.director }}.</p>
 {% if L.extra_terms.get(lang) or L.extra_terms.fr %}<h2>9. Conditions particulières</h2><p style="white-space:pre-line">{{ L.extra_terms.get(lang) or L.extra_terms.fr }}</p>{% endif %}
 <h2>{{ '10' if (L.extra_terms.get(lang) or L.extra_terms.fr) else '9' }}. Droit applicable</h2><p>Les présentes conditions sont soumises à {{ L.governing_law }}, sans préjudice des dispositions impératives protectrices applicables dans le pays du client.</p>
 {% elif page == 'confidentialite' %}
-<h2>Responsable du traitement</h2><p>{{ L.legal_name }}, {{ L.address }} — <a href="mailto:{{ brand.cfg.content.support_email }}">{{ brand.cfg.content.support_email }}</a>.</p>
-<h2>Données traitées</h2><ul>
-<li>Compte : nom, e-mail, entreprise, pays, mot de passe (stocké uniquement sous forme chiffrée irréversible).</li>
-<li>Profil de veille : secteurs, mots-clés, pays, montants, canaux d'alerte (e-mail, WhatsApp, Telegram).</li>
-<li>Utilisation : appels d'offres suivis, demandes de mise en relation, connexions (date, adresse IP) pour la sécurité.</li>
-<li>Paiement : références de transaction ; les données de carte et de Mobile Money restent chez le prestataire de paiement.</li>
-<li>Application mobile : identifiant de notification push de l'appareil, si vous l'autorisez.</li></ul>
-<h2>Finalités et bases</h2><p>Fournir le service (contrat), sécuriser les comptes et prévenir la fraude (intérêt légitime), facturer (obligation légale), améliorer le service (intérêt légitime). Aucune donnée n'est vendue ni utilisée pour de la publicité ciblée.</p>
-<h2>Destinataires</h2><p>Prestataires techniques strictement nécessaires : hébergement, envoi d'e-mails, notifications, paiement, et fournisseur d'intelligence artificielle pour l'analyse des avis publics (qui ne reçoit pas vos données de compte). Dans l'annuaire des partenaires, seuls le nom, le pays, les secteurs et la présentation de votre entreprise sont visibles, et uniquement si vous l'avez choisi.</p>
-<h2>Transferts</h2><p>Le service étant opéré par une société américaine et utilisé dans de nombreux pays, des données peuvent être traitées hors de votre pays, avec des garanties contractuelles appropriées.</p>
-<h2>Conservation</h2><p>Pendant la durée du compte, puis suppression ; les journaux de sécurité sont conservés douze mois et les pièces comptables pendant la durée légale.</p>
-<h2>Sécurité</h2><p>Chiffrement des échanges (HTTPS), double authentification, sauvegardes chiffrées, journal d'audit, cloisonnement des données par entreprise.</p>
-<h2>Vos droits</h2><p>Accès, rectification, suppression, opposition et portabilité : depuis votre espace (profil, suppression du compte) ou par e-mail à {{ brand.cfg.content.support_email }}. Vous pouvez aussi saisir l'autorité de protection des données de votre pays.</p>
+{% include '_privacy_en.html' if lang == 'en' else '_privacy_fr.html' %}
 {% endif %}
-<p class="muted" style="margin-top:24px">{{ 'This page is available in French; contact us for an English version.' if lang == 'en' else '' }}</p>
+{% if lang == 'en' and page != 'confidentialite' %}<p class="muted" style="margin-top:24px">This page is available in French; contact us for an English version.</p>{% endif %}
 </article>
 {% endblock %}

@@ -1,0 +1,70 @@
+{#- Politique de confidentialité (français). Les durées viennent de app/privacy.py (RETENTION). #}
+<h2>1. Qui traite vos données</h2>
+<p>{{ brand.name }} est édité par <strong>{{ L.legal_name }}</strong>, {{ L.address }}. Contact pour toute question sur vos données : <a href="mailto:{{ brand.cfg.content.support_email }}">{{ brand.cfg.content.support_email }}</a>.</p>
+{% if not brand.is_default %}<p>Ce service est proposé par {{ L.legal_name }} au moyen de la plateforme technique Opportora, éditée par OPTIMIUM NEXUS LLC, qui l'héberge et l'exploite pour son compte. Leurs rôles respectifs sont fixés par contrat.</p>{% endif %}
+
+<h2>2. Données traitées et pourquoi</h2>
+<div class="table-wrap"><table>
+<thead><tr><th scope="col">Données</th><th scope="col">Usage</th><th scope="col">Base légale</th></tr></thead>
+<tbody>
+<tr><td>Compte : nom, e-mail, entreprise, pays, mot de passe (enregistré sous forme chiffrée irréversible), double authentification</td><td>Fournir le service, sécuriser l'accès</td><td>Contrat</td></tr>
+<tr><td>Profil de veille : secteurs, mots-clés, pays, montants, capacité déclarée ; canaux d'alerte (e-mail, WhatsApp, Telegram)</td><td>Sélectionner les appels d'offres, vous les envoyer</td><td>Contrat</td></tr>
+<tr><td>Coffre-fort : pièces administratives que vous déposez (attestations, registre du commerce, états financiers…), chiffrées</td><td>Préparer vos offres, vous prévenir avant leur expiration</td><td>Contrat</td></tr>
+<tr><td>Dossiers d'appel d'offres déposés, brouillons de documents, décisions « on y va ou pas »</td><td>Analyser les critères, rédiger les pièces de l'offre</td><td>Contrat</td></tr>
+<tr><td>Groupements, demandes de mise en relation, demandes de caution</td><td>Travailler avec vos partenaires, obtenir une caution</td><td>Contrat</td></tr>
+<tr><td>Assistant WhatsApp : vos messages et notes vocales</td><td>Répondre à vos questions</td><td>Contrat</td></tr>
+<tr><td>Paiements : références de transaction, formule, montant (les données de carte et de Mobile Money restent chez le prestataire de paiement)</td><td>Facturer, tenir la comptabilité</td><td>Contrat, obligation légale</td></tr>
+<tr><td>Application mobile : identifiant de notification de l'appareil, si vous l'autorisez</td><td>Vous envoyer les alertes</td><td>Consentement</td></tr>
+<tr><td>Journal de sécurité : connexions, téléchargements et actions sensibles (date, adresse IP)</td><td>Protéger les comptes, détecter les fraudes</td><td>Intérêt légitime</td></tr>
+</tbody></table></div>
+<p>Aucune donnée n'est vendue, ni utilisée pour de la publicité ou du profilage commercial.</p>
+
+<h2>3. Qui reçoit des données</h2>
+<ul>
+<li><strong>Prestataires techniques</strong>, chacun pour sa seule tâche : hébergement ({{ L.hosting or settings.hosting_provider or "hébergeur indiqué dans les mentions légales" }}), envoi des e-mails, notifications (Meta pour WhatsApp, Telegram, Expo pour l'application mobile), paiement (Stripe, CinetPay ou Paystack selon votre pays), suivi des erreurs techniques.</li>
+<li><strong>Fournisseur d'intelligence artificielle</strong> : il reçoit les avis publics, les dossiers d'appel d'offres que vous déposez, vos questions et notes vocales à l'assistant, ainsi que le nom et les secteurs de votre entreprise pour rédiger une trame d'offre. Il ne reçoit ni votre e-mail, ni votre mot de passe, ni les pièces de votre coffre-fort.</li>
+<li><strong>Les partenaires que vous choisissez</strong> : la banque ou l'assureur à qui vous demandez une caution (nom de votre entreprise, appel d'offres, montant, votre message) ; les membres de vos groupements (pièces et échanges du dossier commun) ; une entreprise que vous contactez (votre nom, votre e-mail et votre message).</li>
+<li><strong>L'annuaire des partenaires</strong>, seulement si vous l'avez choisi : nom, pays, secteurs et présentation de votre entreprise.</li>
+</ul>
+
+<h2>4. Transferts hors de votre pays</h2>
+<p>Le service est opéré par une société américaine et utilisé dans de nombreux pays : vos données peuvent être traitées hors de votre pays, notamment par les prestataires ci-dessus. Ces transferts sont encadrés par des garanties contractuelles, dont les clauses contractuelles types de la Commission européenne pour les données venant de l'Union européenne.</p>
+
+<h2>5. Durées de conservation</h2>
+<ul>
+<li>Compte, profil, coffre-fort, dossiers et brouillons : tant que le compte existe. Ils sont effacés à la suppression du compte. Les sauvegardes chiffrées qui les contiennent disparaissent au plus tard après {{ 14 }} jours.</li>
+<li>Échanges avec l'assistant WhatsApp : {{ RETENTION.whatsapp }} jours.</li>
+<li>Journal de sécurité : {{ RETENTION.audit // 30 }} mois.</li>
+<li>Pièces comptables (paiements) : durée légale de conservation, sans lien avec une personne après la suppression du compte.</li>
+</ul>
+
+<h2>6. Sécurité</h2>
+<p>Chiffrement des échanges (HTTPS), des pièces du coffre-fort et des sauvegardes. Double authentification, cloisonnement strict des données par entreprise, journal d'audit, mises à jour de sécurité régulières.</p>
+
+<h2>7. Cookies</h2>
+<p>{{ brand.name }} n'utilise que des cookies strictement nécessaires, sans mesure d'audience ni publicité. Aucun consentement n'est donc demandé.</p>
+<div class="table-wrap"><table>
+<thead><tr><th scope="col">Cookie</th><th scope="col">Rôle</th><th scope="col">Durée</th></tr></thead>
+<tbody>
+<tr><td>Session</td><td>Vous garder connecté</td><td>{{ settings.session_hours }} heures</td></tr>
+<tr><td>Jeton de sécurité des formulaires</td><td>Empêcher qu'un autre site agisse à votre place</td><td>12 heures</td></tr>
+<tr><td>Double authentification</td><td>Étape de connexion entre le mot de passe et le code</td><td>5 minutes</td></tr>
+<tr><td>Langue</td><td>Retenir la langue choisie</td><td>1 an</td></tr>
+</tbody></table></div>
+
+<h2>8. Vos droits</h2>
+<p>Vous pouvez à tout moment :</p>
+<ul>
+<li><strong>accéder à vos données et les emporter</strong> : Sécurité › Télécharger mes données (fichier JSON) ;</li>
+<li><strong>les corriger</strong> : Profil de veille ;</li>
+<li><strong>les effacer</strong> : Sécurité › Supprimer mon compte ;</li>
+<li><strong>vous opposer à un traitement ou en demander la limitation</strong>, et retirer votre consentement aux notifications de l'application dans les réglages de votre téléphone.</li>
+</ul>
+<p>Pour toute autre demande, écrivez à <a href="mailto:{{ brand.cfg.content.support_email }}">{{ brand.cfg.content.support_email }}</a> : la réponse vous parvient sous un mois.</p>
+<p>Vous pouvez aussi saisir l'autorité de protection des données de votre pays. Par exemple : l'ARTCI en Côte d'Ivoire, la CDP au Sénégal, la NDPC au Nigeria, l'ODPC au Kenya, l'Information Regulator en Afrique du Sud, la CNDP au Maroc, ou l'autorité de votre pays dans l'Union européenne (la CNIL en France).</p>
+
+<h2>9. Incident de sécurité</h2>
+<p>En cas de violation de données susceptible de vous exposer à un risque, nous prévenons l'autorité compétente dans les délais légaux et vous informons sans tarder, avec les mesures à prendre.</p>
+
+<h2>10. Modifications</h2>
+<p>Toute modification importante de cette politique vous est signalée par e-mail ou dans votre espace avant de s'appliquer.</p>

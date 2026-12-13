@@ -1,0 +1,70 @@
+{#- Privacy policy (English). Retention periods come from app/privacy.py (RETENTION). #}
+<h2>1. Who processes your data</h2>
+<p>{{ brand.name }} is published by <strong>{{ L.legal_name }}</strong>, {{ L.address }}. Contact for any question about your data: <a href="mailto:{{ brand.cfg.content.support_email }}">{{ brand.cfg.content.support_email }}</a>.</p>
+{% if not brand.is_default %}<p>This service is offered by {{ L.legal_name }} on the Opportora technical platform, published by OPTIMIUM NEXUS LLC, which hosts and operates it on its behalf. Their respective roles are set by contract.</p>{% endif %}
+
+<h2>2. Data we process and why</h2>
+<div class="table-wrap"><table>
+<thead><tr><th scope="col">Data</th><th scope="col">Use</th><th scope="col">Legal basis</th></tr></thead>
+<tbody>
+<tr><td>Account: name, e-mail, company, country, password (stored as an irreversible hash), two-factor authentication</td><td>Provide the service, secure access</td><td>Contract</td></tr>
+<tr><td>Alert profile: sectors, keywords, countries, amounts, declared capacity; alert channels (e-mail, WhatsApp, Telegram)</td><td>Select tenders and send them to you</td><td>Contract</td></tr>
+<tr><td>Vault: company documents you upload (certificates, business registration, financial statements…), encrypted</td><td>Prepare your bids, warn you before documents expire</td><td>Contract</td></tr>
+<tr><td>Uploaded tender documents, document drafts, bid/no-bid decisions</td><td>Analyse criteria, draft bid documents</td><td>Contract</td></tr>
+<tr><td>Joint ventures, partnership requests, bid bond requests</td><td>Work with your partners, obtain a bid bond</td><td>Contract</td></tr>
+<tr><td>WhatsApp assistant: your messages and voice notes</td><td>Answer your questions</td><td>Contract</td></tr>
+<tr><td>Payments: transaction references, plan, amount (card and mobile money details stay with the payment provider)</td><td>Billing and accounting</td><td>Contract, legal obligation</td></tr>
+<tr><td>Mobile app: device notification token, if you allow it</td><td>Send you alerts</td><td>Consent</td></tr>
+<tr><td>Security log: logins, downloads and sensitive actions (date, IP address)</td><td>Protect accounts, detect fraud</td><td>Legitimate interest</td></tr>
+</tbody></table></div>
+<p>No data is sold or used for advertising or commercial profiling.</p>
+
+<h2>3. Who receives data</h2>
+<ul>
+<li><strong>Technical providers</strong>, each for its own task only: hosting ({{ L.hosting or settings.hosting_provider or "host named in the legal notice" }}), e-mail delivery, notifications (Meta for WhatsApp, Telegram, Expo for the mobile app), payment (Stripe, CinetPay or Paystack depending on your country), technical error tracking.</li>
+<li><strong>Artificial intelligence provider</strong>: it receives public tender notices, the tender documents you upload, your questions and voice notes to the assistant, and your company's name and sectors to draft a technical proposal outline. It does not receive your e-mail, your password or your vault documents.</li>
+<li><strong>Partners you choose</strong>: the bank or insurer you ask for a bid bond (company name, tender, amount, your message); members of your joint ventures (shared file and messages); a company you contact (your name, e-mail and message).</li>
+<li><strong>The partner directory</strong>, only if you opted in: your company's name, country, sectors and description.</li>
+</ul>
+
+<h2>4. Transfers outside your country</h2>
+<p>The service is operated by a US company and used in many countries: your data may be processed outside your country, including by the providers above. These transfers are covered by contractual safeguards, including the European Commission's standard contractual clauses for data coming from the European Union.</p>
+
+<h2>5. Retention</h2>
+<ul>
+<li>Account, profile, vault, uploaded documents and drafts: for as long as the account exists. They are erased when the account is deleted; encrypted backups containing them are gone within {{ 14 }} days.</li>
+<li>WhatsApp assistant conversations: {{ RETENTION.whatsapp }} days.</li>
+<li>Security log: {{ RETENTION.audit // 30 }} months.</li>
+<li>Accounting records (payments): the legal retention period, no longer linked to a person once the account is deleted.</li>
+</ul>
+
+<h2>6. Security</h2>
+<p>Encryption in transit (HTTPS), of vault documents and of backups. Two-factor authentication, strict separation of data between companies, audit log, regular security updates.</p>
+
+<h2>7. Cookies</h2>
+<p>{{ brand.name }} only uses strictly necessary cookies, with no analytics or advertising; no consent is therefore requested.</p>
+<div class="table-wrap"><table>
+<thead><tr><th scope="col">Cookie</th><th scope="col">Purpose</th><th scope="col">Duration</th></tr></thead>
+<tbody>
+<tr><td>Session</td><td>Keep you logged in</td><td>{{ settings.session_hours }} hours</td></tr>
+<tr><td>Form security token</td><td>Prevent another site from acting on your behalf</td><td>12 hours</td></tr>
+<tr><td>Two-factor authentication</td><td>Login step between password and code</td><td>5 minutes</td></tr>
+<tr><td>Language</td><td>Remember your language</td><td>1 year</td></tr>
+</tbody></table></div>
+
+<h2>8. Your rights</h2>
+<p>You can at any time:</p>
+<ul>
+<li><strong>access your data and take it with you</strong>: Security › Download my data (JSON file);</li>
+<li><strong>correct it</strong>: Alert profile;</li>
+<li><strong>erase it</strong>: Security › Delete my account;</li>
+<li><strong>object to processing or ask for it to be restricted</strong>, and withdraw consent to app notifications in your phone settings.</li>
+</ul>
+<p>For any other request, write to <a href="mailto:{{ brand.cfg.content.support_email }}">{{ brand.cfg.content.support_email }}</a>: you will get an answer within one month.</p>
+<p>You may also lodge a complaint with the data protection authority of your country. For example: ARTCI in Côte d'Ivoire, CDP in Senegal, NDPC in Nigeria, ODPC in Kenya, the Information Regulator in South Africa, CNDP in Morocco, or your country's authority in the European Union.</p>
+
+<h2>9. Security incidents</h2>
+<p>If a data breach is likely to put you at risk, we notify the competent authority within the legal deadlines and inform you without undue delay, with the steps to take.</p>
+
+<h2>10. Changes</h2>
+<p>Any significant change to this policy is announced by e-mail or in your account before it applies.</p>
