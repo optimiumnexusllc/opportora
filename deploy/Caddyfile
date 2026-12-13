@@ -16,9 +16,14 @@
 (securite) {
 	encode zstd gzip
 
-	# Envois de fichiers : images de marque (2 Mo), pièces du coffre-fort et dossiers d'appel d'offres
-	# (10 Mo au plus, contrôlé par l'application)
-	request_body {
+	# Envois de fichiers (limites précises contrôlées par l'application) : dossiers d'appel d'offres 25 Mo,
+	# images de marque 2 Mo, pièces du coffre-fort 10 Mo, tout le reste 12 Mo
+	@dossier path_regexp dossier ^/app/ao/[0-9]+/dossier$
+	request_body @dossier {
+		max_size 26MB
+	}
+	@autres_envois not path_regexp ^/app/ao/[0-9]+/dossier$
+	request_body @autres_envois {
 		max_size 12MB
 	}
 

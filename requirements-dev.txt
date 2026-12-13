@@ -1,3 +1,5 @@
--r requirements.txt
+# Outils de développement. Les dépendances de l'application s'installent depuis le fichier verrouillé :
+#   pip install --require-hashes -r requirements.lock && pip install -r requirements-dev.txt   (ou : make install)
 pytest>=8
 ruff>=0.6
+playwright>=1.49  # tests de parcours (e2e/) et captures d'écran (scripts/captures.py)

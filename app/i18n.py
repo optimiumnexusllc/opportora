@@ -314,6 +314,9 @@ STRINGS.update({
     "save_profile_help": ("Les appels d'offres déjà ouverts sont réexaminés avec ce profil.", "Open tenders are re-checked against this profile."),
     "err_plan_countries": ("Votre formule ne permet pas autant de pays.", "Your plan doesn't allow that many countries."),
     "err_plan_world": ("Les marchés hors d'Afrique sont inclus dans la formule Entreprise.", "Tenders outside Africa are included in the Enterprise plan."),
+    "err_notify_email": ("L'adresse d'envoi des alertes doit être une seule adresse e-mail valide.", "The alert address must be a single valid e-mail address."),
+    "err_notify_whatsapp": ("Numéro WhatsApp invalide (indicatif international, 8 à 15 chiffres) ou déjà relié à une autre entreprise.", "Invalid WhatsApp number (international format, 8 to 15 digits) or already linked to another company."),
+    "err_notify_telegram": ("Identifiant de discussion Telegram invalide.", "Invalid Telegram chat ID."),
     # partenaires
     "partners_sub": ("Les demandes de groupement reçues et envoyées.", "Joint-bid requests received and sent."),
     "partners_not_listed": ("Votre entreprise n'apparaît pas dans l'annuaire des partenaires. Activez-le dans votre profil :", "Your company isn't listed in the partner directory. Turn it on in your profile:"),

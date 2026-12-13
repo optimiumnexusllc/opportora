@@ -1,3 +1,4 @@
+# Après une mise à jour de requirements*.txt proposée ici : « make lock » pour recalculer les fichiers verrouillés.
 version: 2
 updates:
   - package-ecosystem: pip

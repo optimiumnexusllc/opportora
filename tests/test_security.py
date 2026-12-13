@@ -14,6 +14,21 @@ from app.security import decrypt, limiter
 PW = "Mafe-Thieb-2027"
 
 
+
+USED_CODES: set[str] = set()
+
+
+def totp_next(secret: str, _step: int = 0) -> str:
+    """Un code encore valide qui n'a pas déjà servi : chaque code ne sert qu'une fois."""
+    import time
+
+    for step in (0, 1, -1):
+        code = pyotp.TOTP(secret).at(time.time() + 30 * step)
+        if code not in USED_CODES:
+            USED_CODES.add(code)
+            return code
+    raise AssertionError("aucun code disponible")
+
 def csrf_of(client, path="/connexion"):
     html = client.get(path).text
     return re.search(r'name="csrf_token" value="([^"]+)"', html).group(1)
@@ -68,12 +83,16 @@ def test_two_factor_and_mobile_tokens_with_rotation():
         with SessionLocal() as db:
             secret = decrypt(db.scalar(select(User).where(User.email == "2fa@test.sn")).totp_secret_enc)
         token = csrf_of(c, "/app/securite")
-        r = c.post("/app/securite/2fa", data={"code": pyotp.TOTP(secret).now(), "csrf_token": token}, follow_redirects=False)
+        first_code = totp_next(secret)
+        r = c.post("/app/securite/2fa", data={"code": first_code, "csrf_token": token}, follow_redirects=False)
         assert r.status_code == 303
 
         # Mobile : le code 2FA est exigé
         assert c.post("/api/auth/token", json={"email": "2fa@test.sn", "password": PW}).status_code == 401
-        r = c.post("/api/auth/token", json={"email": "2fa@test.sn", "password": PW, "totp_code": pyotp.TOTP(secret).now(),
+        # le code qui vient de servir à activer la double authentification ne peut pas resservir
+        replay = c.post("/api/auth/token", json={"email": "2fa@test.sn", "password": PW, "totp_code": first_code})
+        assert replay.status_code == 401
+        r = c.post("/api/auth/token", json={"email": "2fa@test.sn", "password": PW, "totp_code": totp_next(secret, 1),
                                             "device": "Pixel 9"})
         assert r.status_code == 200
         tok = r.json()
@@ -93,7 +112,7 @@ def test_two_factor_and_mobile_tokens_with_rotation():
         token = csrf_of(c, "/connexion/2fa")
         r = c.post("/connexion/2fa", data={"code": "000000", "csrf_token": token}, follow_redirects=False)
         assert r.status_code == 200 and "notice error" in r.text
-        r = c.post("/connexion/2fa", data={"code": pyotp.TOTP(secret).now(), "csrf_token": token}, follow_redirects=False)
+        r = c.post("/connexion/2fa", data={"code": totp_next(secret, -1), "csrf_token": token}, follow_redirects=False)
         assert r.status_code == 303 and r.headers["location"] == "/app"
 
 

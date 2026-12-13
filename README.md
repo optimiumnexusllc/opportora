@@ -241,7 +241,7 @@ Toutes les commandes, du `git clone` à l'exploitation courante : [docs/DEPLOIEM
 
 ```bash
 python -m venv .venv && . .venv/bin/activate
-make install test        # dépendances et 88 tests automatisés
+make install test        # dépendances verrouillées et tests automatisés
 make demo run            # http://localhost:8000 — demo@opportora.com / Demo-Opportora-2027
 make veille s="worldbank-africa za-etenders"
 make captures            # régénère les captures d'écran de la documentation
@@ -284,6 +284,8 @@ Le détail et la procédure pour signaler une faille : [SECURITY.md](SECURITY.md
 | [docs/FONCTIONNALITES.md](docs/FONCTIONNALITES.md) | Les neuf fonctions qui distinguent Opportora |
 | [docs/MARQUE_BLANCHE.md](docs/MARQUE_BLANCHE.md) | Créer et régler une marque blanche |
 | [docs/AUDIT.md](docs/AUDIT.md) | Dernier audit de la plateforme |
+| [docs/AUDIT_SECURITE.md](docs/AUDIT_SECURITE.md) | Audit de sécurité : 19 constats, corrections et tests |
+| [docs/MODELE_MENACES.md](docs/MODELE_MENACES.md) | Modèle de menaces STRIDE et LINDDUN |
 | [SECURITY.md](SECURITY.md) | Mesures de sécurité et signalement des failles |
 
 ## Licence

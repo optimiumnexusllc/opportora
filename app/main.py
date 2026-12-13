@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 
@@ -196,6 +197,8 @@ def money(amount: float | None, currency: str) -> str:
 
 
 templates.env.globals["money"] = money
+# Liens venus des portails collectés : seulement http(s), jamais javascript: ou data:
+templates.env.filters["http_url"] = lambda u: u if re.match(r"https?://", u or "", re.I) else ""
 
 
 def _num(value: str) -> float | None:
@@ -210,6 +213,12 @@ def _num(value: str) -> float | None:
 def _intval(value: str) -> int | None:
     v = _num(value)
     return int(v) if v is not None and v < 1e6 else None
+
+
+def safe_website(value: str) -> str:
+    """Site web affiché comme lien : seulement une adresse https:// (ni javascript:, ni data:)."""
+    value = (value or "").strip()[:300]
+    return value if re.fullmatch(r"https://[^\s<>\"']+", value) else ""
 
 
 def _list(value: str | list | None) -> list[str]:
@@ -234,7 +243,35 @@ class SignupIn(BaseModel):
 
 
 DASHBOARD_VIEWS = ("ouverts", "suivis", "deposes", "clos", "ecartes", "tous")
-PROFILE_ERRORS = ("plan_countries", "plan_world")
+PROFILE_ERRORS = ("plan_countries", "plan_world", "notify_email", "notify_whatsapp", "notify_telegram")
+
+
+def clean_channels(db: Session, company: Company, email: str | None, whatsapp: str | None,
+                   telegram: str | None) -> tuple[dict, str]:
+    """Canaux d'alerte contrôlés : une seule adresse e-mail, un numéro WhatsApp au format international qui
+    n'appartient pas déjà à une autre entreprise (l'assistant WhatsApp identifie l'entreprise par ce numéro),
+    un identifiant Telegram numérique ou @nom. Renvoie (valeurs retenues, code d'erreur ou "")."""
+    from .notify import single_address
+
+    out: dict = {}
+    if email is not None:
+        if email.strip() and not single_address(email):
+            return {}, "notify_email"
+        out["notify_email"] = single_address(email)
+    if whatsapp is not None:
+        raw = whatsapp.strip()
+        digits = "".join(ch for ch in raw if ch.isdigit())
+        if raw and (not 8 <= len(digits) <= 15 or any(ch not in "+0123456789 .-()" for ch in raw)):
+            return {}, "notify_whatsapp"
+        if digits and db.scalar(select(Company.id).where(Company.whatsapp_digits == digits, Company.id != company.id)):
+            return {}, "notify_whatsapp"
+        out["notify_whatsapp"] = f"+{digits}" if digits else ""
+    if telegram is not None:
+        raw = telegram.strip()
+        if raw and not re.fullmatch(r"-?\d{3,20}|@[A-Za-z0-9_]{5,32}", raw):
+            return {}, "notify_telegram"
+        out["notify_telegram_chat"] = raw
+    return out, ""
 
 
 def _signup(db: Session, data: SignupIn, bv: branding.BrandView | None = None) -> User:
@@ -267,10 +304,11 @@ def _signup(db: Session, data: SignupIn, bv: branding.BrandView | None = None) -
     )
     db.add(company)
     db.add(billing.start_trial(company, bv.cfg.pricing.trial_days, bv.cfg.pricing.trial_plan))
-    first_user = db.scalar(select(func.count(User.id))) == 0
+    # Jamais de droits d'administration par l'inscription : l'adresse n'est pas encore prouvée, et le premier
+    # compte peut être créé par n'importe qui avant l'exploitant. L'administrateur est créé sur le serveur
+    # (opportora create-admin, ou par install.sh).
     user = User(email=data.email.lower(), password_hash=hash_password(data.password), full_name=data.full_name[:200],
-                company=company, is_admin=first_user or data.email.lower() == settings.admin_email.lower(),
-                password_changed_at=datetime.now(UTC))
+                company=company, is_admin=False, password_changed_at=datetime.now(UTC))
     db.add(user)
     db.commit()
     from .pipeline import backfill_company
@@ -328,11 +366,26 @@ def authenticate(db: Session, request: Request, email: str, password: str) -> Us
     return user
 
 
+def totp_accepts(request: Request, user: User, secret: str, code: str) -> bool:
+    """Code de double authentification : limité par adresse IP et par compte (un essai réparti sur de nombreuses
+    adresses reste borné), et à usage unique (un code intercepté ne peut pas resservir dans sa fenêtre)."""
+    rate_limit(request, f"totp:{user.id}", 10, 600)
+    if not limiter().hit(f"totp-user:{user.id}", 20, 900):
+        raise LoginError(429, "Trop d'essais : réessayez dans quelques minutes / too many attempts")
+    code = (code or "").replace(" ", "")
+    if not verify_totp(secret, code):
+        return False
+    used = f"totp-used:{user.id}:{code}"
+    if limiter().count(used, 120):
+        return False
+    limiter().hit(used, 1, 120)
+    return True
+
+
 def check_second_factor(db: Session, request: Request, user: User, code: str) -> None:
     if not user.totp_enabled:
         return
-    rate_limit(request, f"totp:{user.id}", 10, 600)
-    if not verify_totp(decrypt(user.totp_secret_enc), code):
+    if not totp_accepts(request, user, decrypt(user.totp_secret_enc), code):
         audit(db, "totp_failed", request, user)
         raise LoginError(401, "Code de double authentification requis ou invalide / 2FA code required or invalid")
 
@@ -472,6 +525,22 @@ def api_profile(data: ProfileIn, user: User = Depends(current_user), db: Session
             patch.pop("scope")
         else:
             _check_plan_limits(c, patch.get("target_countries", c.target_countries), patch["scope"])
+    channels, channel_error = clean_channels(db, c, patch.pop("notify_email", None), patch.pop("notify_whatsapp", None),
+                                             patch.pop("notify_telegram_chat", None))
+    if channel_error:
+        raise HTTPException(400, channel_error)
+    patch |= channels
+    for key, limit in (("partnership_offer", 2000), ("keywords", 30), ("excluded_keywords", 30)):
+        if patch.get(key) is not None:
+            patch[key] = patch[key][:limit] if key == "partnership_offer" else [k[:60] for k in patch[key][:limit]]
+    if "website" in patch:
+        patch["website"] = safe_website(patch["website"] or "")
+    for key in ("min_amount", "max_amount", "annual_turnover"):
+        if patch.get(key) is not None and not 0 <= patch[key] < 1e15:
+            patch[key] = None
+    for key in ("years_in_business", "similar_contracts", "staff_count"):
+        if patch.get(key) is not None and not 0 <= patch[key] < 1_000_000:
+            patch[key] = None
     for k, v in patch.items():
         setattr(c, k, v)
     db.commit()
@@ -544,7 +613,7 @@ def partners_for(db: Session, company: Company, tender: Tender, limit: int = 6) 
         return []
     if bv.cfg.features.partner_scope == "brand":  # annuaire réservé aux entreprises de la même marque
         query = query.where(Company.brand_id == company.brand_id)
-    candidates = db.scalars(query).all()
+    candidates = [c for c in db.scalars(query).all() if can_contact(db, company, c)]
     wanted = set(tender.categories or []) | set(company.sectors or [])
 
     def rank(c: Company) -> tuple:
@@ -563,10 +632,26 @@ class PartnerRequestIn(BaseModel):
     message: str = ""
 
 
+def can_contact(db: Session, company: Company, target: Company | None) -> bool:
+    """Mêmes règles que l'annuaire : entreprise volontaire, active, et visible depuis la marque du demandeur
+    (annuaire propre à la marque, ou mise en relation désactivée par la marque de l'une ou l'autre)."""
+    if not target or not target.open_to_partnership or target.suspended or target.id == company.id:
+        return False
+    mine, theirs = branding.brand_for_company(db, company), branding.brand_for_company(db, target)
+    if not (mine.cfg.features.partners and theirs.cfg.features.partners):
+        return False
+    if "brand" in (mine.cfg.features.partner_scope, theirs.cfg.features.partner_scope):
+        return company.brand_id == target.brand_id
+    return True
+
+
 def _request_partner(db: Session, user: User, data: PartnerRequestIn) -> PartnerRequest:
     target = db.get(Company, data.to_company_id)
-    if not target or not target.open_to_partnership or target.id == user.company_id:
+    if not can_contact(db, user.company, target):
         raise HTTPException(404, "Partenaire introuvable / partner not found")
+    if data.tender_id is not None and not db.scalar(select(Match.id).where(
+            Match.company_id == user.company_id, Match.tender_id == data.tender_id)):
+        raise HTTPException(404, "Appel d'offres introuvable / tender not found")
     if _plan(user.company).code == "essentiel":
         raise HTTPException(402, "Mise en relation incluse à partir de la formule Pro / Pro plan and above")
     since = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
@@ -685,7 +770,7 @@ async def paystack_webhook(request: Request, db: Session = Depends(get_db)):
 async def stripe_webhook(request: Request, brand_slug: str = "", db: Session = Depends(get_db)):
     """Webhook Stripe de la plateforme, ou d'une marque qui encaisse sur son propre compte Stripe."""
     body = await request.body()
-    secret = None
+    secret, brand = None, None
     if brand_slug:
         brand = db.scalar(select(branding.Brand).where(branding.Brand.slug == brand_slug))
         if brand is None:
@@ -696,8 +781,27 @@ async def stripe_webhook(request: Request, brand_slug: str = "", db: Session = D
     event = await request.json()
     obj = (event.get("data") or {}).get("object") or {}
     if event.get("type") == "checkout.session.completed" and obj.get("payment_status") == "paid":
-        _settle(db, _payment(db, obj.get("client_reference_id", "")), True)
+        payment = _payment(db, obj.get("client_reference_id", ""))
+        if payment and stripe_event_matches(db, payment, obj, brand):
+            _settle(db, payment, True)
+        elif payment:
+            audit(db, "payment_mismatch", request, target=payment.transaction_id, brand=brand_slug or "plateforme")
     return {"ok": True}
+
+
+def stripe_event_matches(db: Session, payment: Payment, obj: dict, brand) -> bool:
+    """Un paiement n'est validé que par le compte Stripe qui l'a encaissé (plateforme ou marque), et pour le
+    montant et la monnaie attendus : le secret de webhook d'une marque ne peut pas valider un autre paiement."""
+    payer_brand = db.get(branding.Brand, payment.brand_id) if payment.brand_id else None
+    own = payer_brand is not None and branding.load_config(payer_brand).payments.mode == "own_stripe" \
+        and bool(branding.load_config(payer_brand).payments.stripe_secret_enc)
+    if brand is not None and (not own or payer_brand.id != brand.id):
+        return False
+    if brand is None and own:
+        return False
+    if payment.provider != "stripe" or str(obj.get("currency", "")).upper() != payment.currency.upper():
+        return False
+    return obj.get("amount_total") == billing.stripe_amount(payment.amount, payment.currency)
 
 
 # ---------------------------------------------------------- Administration ---
@@ -861,7 +965,8 @@ def web_reset(request: Request, token: str = Form(...), password: str = Form(...
 
 
 @app.post("/deconnexion", dependencies=CSRF)
-def web_logout():
+def web_logout(request: Request, db: Session = Depends(get_db)):
+    auth.revoke_session_token(db, request.cookies.get(session_cookie_name(), ""))
     r = RedirectResponse("/", status_code=303)
     r.delete_cookie(session_cookie_name(), path="/", secure=settings.base_url.startswith("https"), httponly=True,
                     samesite="lax")
@@ -1053,13 +1158,17 @@ def web_profile(request: Request, sectors: list[str] = Form([]), target_countrie
     c.sectors = [s for s in sectors if s in CATEGORIES]
     c.target_countries = countries
     c.keywords, c.excluded_keywords = _list(keywords), _list(excluded_keywords)
-    c.min_amount = float(min_amount.replace(" ", "")) if min_amount.strip() else None
-    c.max_amount = float(max_amount.replace(" ", "")) if max_amount.strip() else None
+    c.min_amount, c.max_amount = _num(min_amount), _num(max_amount)
     c.language = language if language in LANGS else c.language
     c.scope = scope
     c.open_to_partnership = bool(open_to_partnership)
-    c.partnership_offer, c.website = partnership_offer.strip()[:2000], website.strip()[:300]
-    c.notify_email, c.notify_whatsapp, c.notify_telegram_chat = notify_email, notify_whatsapp, notify_telegram_chat
+    channels, channel_error = clean_channels(db, c, notify_email, notify_whatsapp, notify_telegram_chat)
+    if channel_error:
+        db.rollback()
+        return RedirectResponse(f"/app/profil?error={channel_error}", status_code=303)
+    c.partnership_offer, c.website = partnership_offer.strip()[:2000], safe_website(website)
+    for k, v in channels.items():
+        setattr(c, k, v)
     c.annual_turnover = _num(annual_turnover)
     c.years_in_business, c.similar_contracts, c.staff_count = (
         _intval(years_in_business), _intval(similar_contracts), _intval(staff_count))
@@ -1128,8 +1237,11 @@ def web_security_2fa(request: Request, code: str = Form(...), action: str = Form
     user = _web_user(request, db)
     if not user:
         return RedirectResponse("/connexion", status_code=303)
-    rate_limit(request, f"totp:{user.id}", 10, 600)
-    if not verify_totp(decrypt(user.totp_secret_enc), code):
+    try:
+        accepted = totp_accepts(request, user, decrypt(user.totp_secret_enc), code)
+    except HTTPException:
+        accepted = False
+    if not accepted:
         return RedirectResponse("/app/securite?error=code", status_code=303)
     if action == "disable":
         user.totp_enabled, user.totp_secret_enc = False, ""

@@ -4,9 +4,9 @@ name: Installation de bout en bout
 on:
   push:
     branches: [main]
-    paths: [install.sh, "deploy/**", Dockerfile, requirements*.txt, migrations/**, .env.example, .github/workflows/install-test.yml]
+    paths: [install.sh, "deploy/**", Dockerfile, requirements*.txt, requirements*.lock, migrations/**, .env.example, .github/workflows/install-test.yml]
   pull_request:
-    paths: [install.sh, "deploy/**", Dockerfile, .github/workflows/install-test.yml]
+    paths: [install.sh, "deploy/**", Dockerfile, requirements*.lock, .github/workflows/install-test.yml]
   schedule:
     - cron: "17 5 * * 1"  # chaque lundi
   workflow_dispatch:

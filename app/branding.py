@@ -184,6 +184,13 @@ class Mobile(BaseModel):
     ios_url: str = ""
     android_url: str = ""
 
+    @field_validator("ios_url", "android_url")
+    @classmethod
+    def _store_url(cls, v: str) -> str:
+        if v and not re.fullmatch(r"https://[^\s<>\"']+", v):
+            raise ValueError("adresse https:// attendue")
+        return v
+
 
 class Seo(BaseModel):
     model_config = ConfigDict(extra="ignore")

@@ -225,12 +225,14 @@ def client_ip(request: Request) -> str:
 
 
 # --------------------------------------------------------------------------- CSRF ---
-CSRF_COOKIE = "opp_csrf"
+def csrf_cookie_name() -> str:
+    # Préfixe __Host- en HTTPS : le cookie ne peut pas être posé ou écrasé depuis un sous-domaine
+    return "__Host-opp_csrf" if get_settings().base_url.startswith("https") else "opp_csrf"
 
 
 def csrf_token(request: Request) -> str:
     """Jeton à placer dans chaque formulaire (double soumission : cookie + champ caché)."""
-    token = getattr(request.state, "csrf", None) or request.cookies.get(CSRF_COOKIE)
+    token = getattr(request.state, "csrf", None) or request.cookies.get(csrf_cookie_name())
     if not token:
         token = secrets.token_urlsafe(32)
     request.state.csrf = token
@@ -239,7 +241,7 @@ def csrf_token(request: Request) -> str:
 
 async def csrf_protect(request: Request) -> None:
     """Dépendance FastAPI pour les formulaires web (méthode POST authentifiée par cookie)."""
-    cookie = request.cookies.get(CSRF_COOKIE, "")
+    cookie = request.cookies.get(csrf_cookie_name(), "")
     form = await request.form()
     sent = str(form.get("csrf_token", "")) or request.headers.get("x-csrf-token", "")
     if not cookie or not sent or not hmac.compare_digest(cookie, sent):
@@ -272,8 +274,8 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
             h.setdefault("Cache-Control", "no-store")
         # cookie CSRF posé dès qu'un formulaire a été rendu
         token = getattr(request.state, "csrf", None)
-        if token and request.cookies.get(CSRF_COOKIE) != token:
-            response.set_cookie(CSRF_COOKIE, token, httponly=True, samesite="strict", max_age=12 * 3600,
+        if token and request.cookies.get(csrf_cookie_name()) != token:
+            response.set_cookie(csrf_cookie_name(), token, path="/", httponly=True, samesite="strict", max_age=12 * 3600,
                                 secure=get_settings().base_url.startswith("https"))
         return response
 

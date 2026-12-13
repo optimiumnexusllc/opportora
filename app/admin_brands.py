@@ -210,8 +210,25 @@ def _errors(exc: ValidationError) -> list[str]:
     return [f"{' › '.join(str(p) for p in e['loc'])} : {e['msg']}" for e in exc.errors()]
 
 
+def sender_allowed(brand: Brand, address: str) -> bool:
+    """Adresse d'expéditeur des e-mails de la marque : vide (adresse de la plateforme) ou sur un domaine
+    vérifié de la marque. Sinon un partenaire pourrait envoyer, par le serveur SMTP de la plateforme,
+    des e-mails au nom de n'importe qui."""
+    if not address:
+        return True
+    domain = address.rsplit("@", 1)[-1].lower().strip()
+    return "@" in address and any(d.verified_at and (domain == d.domain or domain.endswith("." + d.domain))
+                                  for d in brand.domains)
+
+
 def _save(db: Session, request: Request, user: User, brand: Brand, data: dict, what: str) -> BrandConfig:
     cfg = BrandConfig.model_validate(data)
+    if not user.is_admin and cfg.email.from_address != branding.load_config(brand).email.from_address \
+            and not sender_allowed(brand, cfg.email.from_address):
+        raise ValidationError.from_exception_data("BrandConfig", [{
+            "type": "value_error", "loc": ("email", "from_address"),
+            "ctx": {"error": "l'adresse d'expéditeur doit appartenir à un domaine vérifié de la marque"},
+            "input": cfg.email.from_address}])
     brand.config = cfg.model_dump(mode="json")
     branding.bump(brand)
     db.commit()
@@ -517,6 +534,11 @@ def add_brand_admin(request: Request, email: str = Form(...), access=Depends(bra
     user, brand = access
     target = db.scalar(select(User).where(User.email == email.strip().lower()))
     if target is None or target.is_admin:
+        return _back(brand.slug, "equipe", err="admin")
+    # Un administrateur de marque ne peut nommer qu'un utilisateur d'une entreprise cliente de sa marque, et ne
+    # peut pas retirer à une autre marque son administrateur. L'opérateur de la plateforme n'a pas ces limites.
+    if not user.is_admin and (target.company is None or target.company.brand_id != brand.id
+                              or target.brand_admin_id not in (None, brand.id)):
         return _back(brand.slug, "equipe", err="admin")
     target.brand_admin_id = brand.id
     db.commit()

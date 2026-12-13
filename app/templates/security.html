@@ -38,7 +38,7 @@
   <header><h2>{{ t('change_password') }}</h2><p>{{ t('change_password_help') }}</p></header>
   <div class="panel">
     <form method="post" action="/app/securite/mot-de-passe">{{ csrf_field() }}
-      <input type="text" name="username" value="{{ user.email }}" autocomplete="username" hidden>
+      <input type="text" name="username" value="{{ user.email }}" autocomplete="username" hidden aria-hidden="true" tabindex="-1" aria-label="{{ t('email') }}">
       <div class="field-row">
         <div class="field"><label for="cur">{{ t('current_password') }}</label><input id="cur" type="password" name="current" autocomplete="current-password" required></div>
         <div class="field"><label for="newp">{{ t('new_password') }}<span class="hint">{{ t('password_rule', n=settings.password_min_length) }}</span></label><input id="newp" type="password" name="password" minlength="{{ settings.password_min_length }}" maxlength="256" autocomplete="new-password" required></div>

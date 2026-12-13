@@ -201,8 +201,12 @@ def from_text(text: str) -> list[tuple[str, list[str]]]:
     return [s for s in sections if s[0] or s[1]]
 
 
+_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]")
+
+
 def to_docx(text: str, brand_name: str = "") -> bytes:
     """Document Word sobre : titres, paragraphes justifiés, police lisible, marges standard."""
+    text = _CONTROL.sub("", text or "")  # caractères interdits dans un fichier Word (texte collé d'un PDF…)
     from docx import Document
     from docx.enum.text import WD_ALIGN_PARAGRAPH
     from docx.shared import Cm, Pt

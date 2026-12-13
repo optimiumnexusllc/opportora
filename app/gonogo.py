@@ -256,9 +256,19 @@ def ocr_pdf(data: bytes, langs: str = "fra+eng") -> str:
     pdf = pdfium.PdfDocument(data)
     out = []
     for i in range(min(len(pdf), MAX_OCR_PAGES)):
-        image = pdf[i].render(scale=2).to_pil()
-        out.append(pytesseract.image_to_string(image, lang=langs, timeout=60))
+        page = pdf[i]
+        out.append(pytesseract.image_to_string(page.render(scale=ocr_scale(*page.get_size())).to_pil(), lang=langs,
+                                               timeout=60))
     return "\n".join(out).strip()
+
+
+MAX_OCR_SIDE = 3500  # pixels : assez pour lire un A4 à 300 ppp, sans laisser une page géante épuiser la mémoire
+
+
+def ocr_scale(width_pt: float, height_pt: float) -> float:
+    """Échelle de rendu : ×2 pour une page normale, réduite pour qu'aucun côté ne dépasse MAX_OCR_SIDE pixels."""
+    longest = max(width_pt, height_pt, 1.0)
+    return min(2.0, MAX_OCR_SIDE / longest)
 
 
 # ------------------------------------------------------------------------------ verdict ---

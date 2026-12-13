@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import logging
 import smtplib
+import ssl
 from email.message import EmailMessage
 from email.utils import formataddr, parseaddr
 from html import escape as e
@@ -76,10 +77,26 @@ def _sender(bv) -> tuple[str, str]:
     return (cfg.from_name or bv.name), (cfg.from_address or default_addr)
 
 
+def single_address(value: str) -> str:
+    """Une seule adresse e-mail valide, sinon chaîne vide. Une liste (« a@x, b@y ») ferait de la plateforme
+    un relais d'envoi en masse ; un retour à la ligne permettrait d'injecter des en-têtes."""
+    value = (value or "").strip()
+    if not value or len(value) > 254 or any(c in value for c in ",;\r\n<>\"'") or " " in value:
+        return ""
+    try:
+        from email_validator import EmailNotValidError, validate_email
+
+        return validate_email(value, check_deliverability=False).normalized
+    except EmailNotValidError:
+        return ""
+
+
 def send_email(to: str, subject: str, html: str, bv=None, text: str = "", unsubscribe_url: str = "") -> bool:
     s = get_settings()
+    to = single_address(to)
+    subject = " ".join((subject or "").split())[:250]  # un retour à la ligne dans un nom ne casse pas l'en-tête
     if not (s.smtp_host and to):
-        log.info("SMTP non configuré — e-mail pour %s non envoyé", to)
+        log.info("SMTP non configuré ou destinataire invalide — e-mail non envoyé")
         return False
     name, addr = _sender(bv)
     msg = EmailMessage()
@@ -91,7 +108,7 @@ def send_email(to: str, subject: str, html: str, bv=None, text: str = "", unsubs
     msg.set_content(text or "Ce message est au format HTML. / This message is in HTML format.")
     msg.add_alternative(html, subtype="html")
     with smtplib.SMTP(s.smtp_host, s.smtp_port, timeout=30) as smtp:
-        smtp.starttls()
+        smtp.starttls(context=ssl.create_default_context())  # certificat du serveur SMTP vérifié
         if s.smtp_user:
             smtp.login(s.smtp_user, s.smtp_password)
         smtp.send_message(msg)
@@ -232,6 +249,21 @@ def send_partner_request(sender, user, target, tender, message: str) -> bool:
         f"<p style='font-size:13px;color:#5B6478'>{t('partner_mail_footer')} {bv.base_url}/app/partenaires</p>",
     ]
     return send_email(target.notify_email, subject, _layout(bv, lang, subject, "".join(parts)), bv)
+
+
+def send_partner_accepted(requester, accepter, consortium_id: int | None) -> bool:
+    """Prévient l'entreprise qui avait proposé le groupement. Les noms sont échappés : un nom d'entreprise
+    ne peut pas injecter de lien ou de mise en forme dans un e-mail aux couleurs de la plateforme."""
+    bv = _brand(requester)
+    lang = bv.lang_ok(requester.language or "fr")
+    en = lang == "en"
+    subject = (f"{accepter.name} accepted your partnership proposal" if en
+               else f"{accepter.name} accepte votre proposition de groupement")
+    link = f"{bv.base_url}/app/groupements/{consortium_id}" if consortium_id else f"{bv.base_url}/app/partenaires"
+    body = (f"<p><strong>{e(accepter.name)}</strong> "
+            f"{'accepted your request.' if en else 'a accepté votre demande.'}</p>"
+            f"<p><a href='{link}'>{'Open the joint venture workspace' if en else 'Ouvrir l’espace de groupement'}</a></p>")
+    return send_email(requester.notify_email, subject, _layout(bv, lang, subject, body), bv, f"{subject}\n{link}")
 
 
 def send_password_reset(user, token: str) -> bool:

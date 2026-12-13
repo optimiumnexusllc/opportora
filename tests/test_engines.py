@@ -9,6 +9,7 @@ from app.engines.collector_http import HttpCollector
 from app.engines.textutils import extract_amount, extract_checklist, extract_deadline
 
 FIX = Path(__file__).parent / "fixtures"
+PUBLIC = lambda host: ["93.184.216.34"]  # noqa: E731 - résolution DNS simulée (adresse publique)
 SRC = Source(id="test", name="Test", country="CI", zone="UEMOA", url="https://portail.test/avis")
 
 
@@ -38,7 +39,7 @@ def test_checklist_detects_pieces():
 
 
 def test_http_collector_heuristics():
-    items = asyncio.run(HttpCollector(client=mock_client()).collect(SRC))
+    items = asyncio.run(HttpCollector(client=mock_client(), resolve=PUBLIC).collect(SRC))
     assert len(items) == 2  # les liens « contact » et « actualités » sont ignorés
     info = items[0]
     assert info.url == "https://portail.test/avis/101"
@@ -48,7 +49,7 @@ def test_http_collector_heuristics():
 
 
 def test_rules_analyzer():
-    items = asyncio.run(HttpCollector(client=mock_client()).collect(SRC))
+    items = asyncio.run(HttpCollector(client=mock_client(), resolve=PUBLIC).collect(SRC))
     a = asyncio.run(RulesAnalyzer().analyze(items[0]))
     assert "informatique" in a.categories
     assert "20/01/2027" in a.summary

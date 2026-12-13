@@ -248,6 +248,15 @@ class RefreshToken(Base):
     device: Mapped[str] = mapped_column(String(200), default="")
 
 
+class RevokedSession(Base):
+    """Session web fermée par « Se déconnecter » : refusée jusqu'à son expiration naturelle, même si le cookie
+    a été copié entre-temps (les autres sessions de l'utilisateur restent ouvertes)."""
+
+    __tablename__ = "revoked_sessions"
+    jti: Mapped[str] = mapped_column(String(64), primary_key=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+
+
 class DeviceToken(Base):
     """Jeton de notification push (Expo) d'un téléphone."""
 

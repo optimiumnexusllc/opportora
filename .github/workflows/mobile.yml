@@ -7,7 +7,11 @@ on:
     paths: ["mobile/**"]
   workflow_dispatch:
     inputs:
-      platform: {description: "android | ios | all", default: "all"}
+      platform:
+        description: "Plateforme"
+        type: choice
+        options: [all, android, ios]
+        default: all
 
 permissions:
   contents: read
@@ -39,6 +43,9 @@ jobs:
       - run: npm ci
       - name: Builds Android et iOS (EAS)
         if: env.EXPO_TOKEN != ''
-        run: npx eas-cli@latest build --platform ${{ github.event.inputs.platform || 'all' }} --profile production --non-interactive --no-wait
+        env:
+          PLATFORM: ${{ github.event.inputs.platform || 'all' }}
+        # version d'eas-cli fixée : ce job détient le jeton Expo
+        run: npx --yes eas-cli@28.3.1 build --platform "$PLATFORM" --profile production --non-interactive --no-wait
       - if: env.EXPO_TOKEN == ''
         run: echo "Secret EXPO_TOKEN absent - builds EAS ignorés."

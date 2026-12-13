@@ -14,8 +14,10 @@ RUN if [ "$WITH_AGENTS" = "1" ]; then \
 RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-fra tesseract-ocr-eng \
       tesseract-ocr-por tesseract-ocr-ara && rm -rf /var/lib/apt/lists/*
 
-COPY requirements.txt requirements-agents.txt ./
-RUN pip install -r requirements.txt && if [ "$WITH_AGENTS" = "1" ]; then pip install -r requirements-agents.txt; fi
+# Versions verrouillées, empreintes SHA-256 vérifiées : l'image contient exactement ce que la CI a testé
+COPY requirements.lock requirements-agents.lock ./
+RUN if [ "$WITH_AGENTS" = "1" ]; then pip install --require-hashes -r requirements-agents.lock; \
+    else pip install --require-hashes -r requirements.lock; fi
 
 COPY alembic.ini ./
 COPY migrations ./migrations

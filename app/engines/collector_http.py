@@ -10,6 +10,7 @@ from bs4 import BeautifulSoup
 
 from ..countries import COUNTRIES
 from .base import RawTender, Source, normalize
+from .netguard import Resolver, safe_get
 from .textutils import extract_deadline, extract_money, extract_published
 
 TENDER_HINT = re.compile(
@@ -24,15 +25,16 @@ HEADERS = {"User-Agent": "OpportoraBot/1.0 (+https://opportora.com/bot; veille m
 class HttpCollector:
     name = "http"
 
-    def __init__(self, timeout: float = 30, max_details: int = 40, client: httpx.AsyncClient | None = None):
+    def __init__(self, timeout: float = 30, max_details: int = 40, client: httpx.AsyncClient | None = None,
+                 resolve: Resolver | None = None):
         self.timeout = timeout
         self.max_details = max_details
         self._client = client
+        self._resolve = resolve  # résolution DNS (remplaçable dans les tests)
 
     async def _get(self, client: httpx.AsyncClient, url: str) -> httpx.Response:
-        r = await client.get(url, headers=HEADERS, follow_redirects=True, timeout=self.timeout)
-        r.raise_for_status()
-        return r
+        # adresses publiques seulement, à chaque redirection, et taille plafonnée (voir netguard)
+        return await safe_get(client, url, headers=HEADERS, timeout=self.timeout, resolve=self._resolve)
 
     async def collect(self, source: Source) -> list[RawTender]:
         client = self._client or httpx.AsyncClient()

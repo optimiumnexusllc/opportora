@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -114,8 +115,8 @@ class OCDSCollector:
                 data = r.json()
                 releases += data.get("releases") or []
                 url = (data.get("links") or {}).get("next")
-                if not url:
-                    break
+                if not url or urlsplit(url).netloc != urlsplit(source.url).netloc:
+                    break  # page suivante : seulement sur le même serveur que la source
         finally:
             if self._client is None:
                 await client.aclose()

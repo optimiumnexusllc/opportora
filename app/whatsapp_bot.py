@@ -220,7 +220,9 @@ def company_for(db: Session, phone: str) -> Company | None:
     """Entreprise dont le numéro WhatsApp d'alerte correspond (comparaison sur les chiffres seuls)."""
     if len(phone) < 8:
         return None
-    return db.scalar(select(Company).where(Company.whatsapp_digits == phone, Company.suspended.is_(False)).limit(1))
+    found = db.scalars(select(Company).where(Company.whatsapp_digits == phone, Company.suspended.is_(False)).limit(2)).all()
+    # un numéro partagé par plusieurs entreprises (données anciennes) : on ne devine pas, aucune donnée n'est montrée
+    return found[0] if len(found) == 1 else None
 
 
 def _open_matches(db: Session, company: Company) -> list[Match]:

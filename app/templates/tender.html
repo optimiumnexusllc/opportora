@@ -40,7 +40,7 @@
       <h2>{{ t('summary') }}</h2>
       <p>{{ tender.summary_for(lang) }}</p>
       {% if match and match.reasons %}<p class="small muted">{{ t('why_shown') }} {% for r in match.reasons %}{% set txt = reason_text(r, lang) %}{% if txt %}{{ txt }}{{ ', ' if not loop.last }}{% endif %}{% endfor %}.</p>{% endif %}
-      {% if tender.url %}<a class="btn secondary" href="{{ tender.url }}" target="_blank" rel="noopener noreferrer">{{ t('see_original') }}</a>{% endif %}
+      {% if tender.url|http_url %}<a class="btn secondary" href="{{ tender.url|http_url }}" target="_blank" rel="noopener noreferrer">{{ t('see_original') }}</a>{% endif %}
     </section>
 
     <section class="doc" id="dossier">

@@ -7,12 +7,12 @@ from datetime import UTC, datetime, timedelta
 
 import jwt
 from fastapi import Depends, Header, HTTPException, Request
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from .config import get_settings
 from .db import get_db
-from .models import RefreshToken, User
+from .models import RefreshToken, RevokedSession, User
 from .security import hash_password, verify_password  # noqa: F401  (réexportés)
 
 ALGO = "HS256"
@@ -66,6 +66,8 @@ def create_reset_token(user: User) -> str:
 
 def user_from_token(db: Session, token: str, typ: str) -> User:
     payload = _decode(token, typ)
+    if typ == "session" and db.get(RevokedSession, str(payload.get("jti", ""))):
+        raise HTTPException(401, "Session fermée / session closed")
     user = db.get(User, int(payload["sub"]))
     if not user:
         raise HTTPException(401, "Utilisateur inconnu / unknown user")
@@ -142,6 +144,20 @@ def revoke_refresh_token(db: Session, token: str) -> None:
     if rt:
         db.execute(update(RefreshToken).where(RefreshToken.family == rt.family).values(revoked=True))
         db.commit()
+
+
+def revoke_session_token(db: Session, token: str) -> None:
+    """Ferme une session web précise (déconnexion). Purge au passage les révocations expirées."""
+    try:
+        payload = _decode(token, "session")
+    except HTTPException:
+        return  # cookie déjà expiré ou invalide : rien à révoquer
+    now = datetime.now(UTC)
+    db.execute(delete(RevokedSession).where(RevokedSession.expires_at < now))
+    jti = str(payload.get("jti", ""))
+    if jti and not db.get(RevokedSession, jti):
+        db.add(RevokedSession(jti=jti, expires_at=datetime.fromtimestamp(payload["exp"], UTC)))
+    db.commit()
 
 
 def revoke_all_sessions(db: Session, user: User) -> None:

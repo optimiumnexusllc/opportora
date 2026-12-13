@@ -38,7 +38,7 @@ def _back(cid: int, anchor: str = "") -> RedirectResponse:
 
 @router.post("/app/partenaires/{req_id}", dependencies=CSRF)
 def answer_request(req_id: int, request: Request, action: str = Form(...), db: Session = Depends(get_db)):
-    from .notify import send_email
+    from .notify import send_partner_accepted
 
     user = _user(request, db)
     req = db.get(PartnerRequest, req_id)
@@ -52,10 +52,8 @@ def answer_request(req_id: int, request: Request, action: str = Form(...), db: S
     c = consortia.accept_request(db, req)
     audit(db, "partner_accepted", request, user, str(req.id))
     try:
-        send_email(req.from_company.notify_email, f"{user.company.name} accepte votre proposition de groupement",
-                   f"<p><strong>{user.company.name}</strong> a accepté votre demande.</p>"
-                   + (f"<p>Votre espace de groupement est prêt : /app/groupements/{c.id}</p>" if c else ""))
-    except Exception:  # noqa: BLE001
+        send_partner_accepted(req.from_company, user.company, c.id if c else None)
+    except Exception:  # noqa: BLE001 - l'acceptation est enregistrée même si l'e-mail ne part pas
         pass
     return RedirectResponse(f"/app/groupements/{c.id}" if c else "/app/partenaires", status_code=303)
 

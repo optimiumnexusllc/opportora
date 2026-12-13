@@ -4,7 +4,7 @@
 {% block content %}
 <header class="page-head"><div><h1>{{ t('nav_profile') }}</h1><p>{{ t('profile_sub') }}</p></div></header>
 {% if saved %}<div class="notice" role="status"><p>{{ t('profile_saved') }}{% if added %} {{ t('profile_added', n=added) }} <a href="/app">{{ t('see_them') }}</a>{% endif %}</p></div>{% endif %}
-{% if error %}<div class="notice error" role="alert"><p>{{ t('err_' ~ error) }} <a href="/app/abonnement">{{ t('choose_plan') }}</a></p></div>{% endif %}
+{% if error %}<div class="notice error" role="alert"><p>{{ t('err_' ~ error) }}{% if error.startswith('plan_') %} <a href="/app/abonnement">{{ t('choose_plan') }}</a>{% endif %}</p></div>{% endif %}
 <form method="post">
   {{ csrf_field() }}
   <section class="settings-section">
