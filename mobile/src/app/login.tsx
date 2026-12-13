@@ -44,18 +44,18 @@ export default function Login() {
       {brand.tagline ? <Text style={s.tagline}>{brand.tagline}</Text> : null}
       <View style={s.card}>
         <Text style={s.title}>{t('login')}</Text>
-        {error ? <Text style={s.error}>{error}</Text> : null}
+        {error ? <Text style={s.error} accessibilityRole="alert" accessibilityLiveRegion="assertive">{error}</Text> : null}
         <Text style={s.label}>{t('email')}</Text>
         <TextInput style={s.input} value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email"
-          keyboardType="email-address" textContentType="username" />
+          keyboardType="email-address" textContentType="username" accessibilityLabel={t('email')} />
         <Text style={s.label}>{t('password')}</Text>
         <TextInput style={s.input} value={password} onChangeText={setPassword} secureTextEntry
-          autoComplete="current-password" textContentType="password" />
+          autoComplete="current-password" textContentType="password" accessibilityLabel={t('password')} />
         <Text style={s.label}>{t('totp')}</Text>
         <TextInput style={s.input} value={totp} onChangeText={setTotp} keyboardType="number-pad" maxLength={6}
-          autoComplete="one-time-code" textContentType="oneTimeCode" />
+          autoComplete="one-time-code" textContentType="oneTimeCode" accessibilityLabel={t('totp')} />
         <Pressable style={[s.btn, busy && { opacity: 0.6 }]} onPress={submit} disabled={busy || !email || !password}
-          accessibilityRole="button">
+          accessibilityRole="button" accessibilityState={{ disabled: busy || !email || !password, busy }}>
           <Text style={s.btnText}>{t('signIn')}</Text>
         </Pressable>
         <Text style={s.muted}>{t('noAccount')}</Text>
@@ -72,7 +72,7 @@ const styles = (c: Palette) => StyleSheet.create({
   card: { backgroundColor: c.card, borderRadius: c.radius + 2, borderWidth: 1, borderColor: c.line, padding: 20, marginTop: 24 },
   title: { fontSize: 22, fontWeight: '700', marginBottom: 12, color: c.ink },
   label: { fontWeight: '600', marginTop: 10, marginBottom: 4, color: c.ink },
-  input: { borderWidth: 1, borderColor: c.line, borderRadius: c.radius, padding: 12, fontSize: 16, backgroundColor: c.card, color: c.ink },
+  input: { borderWidth: 1, borderColor: c.fieldBorder, borderRadius: c.radius, padding: 12, fontSize: 16, backgroundColor: c.card, color: c.ink },
   btn: { backgroundColor: c.primary, borderRadius: c.radius, padding: 14, alignItems: 'center', marginTop: 18 },
   btnText: { color: c.onPrimary, fontWeight: '700', fontSize: 16 },
   error: { backgroundColor: c.dangerSoft, color: c.danger, padding: 10, borderRadius: c.radius, marginBottom: 6 },

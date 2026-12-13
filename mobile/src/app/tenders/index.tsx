@@ -1,5 +1,6 @@
 import { Link, Stack, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
+import type { ListRenderItem } from 'react-native';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 
 import { api, type Tender } from '../../lib/api';
@@ -32,6 +33,30 @@ export default function Tenders() {
     }, [load]),
   );
 
+  // Rendu d'une carte mémorisé : la liste ne recrée pas toutes les cartes à chaque mise à jour
+  const renderItem = useCallback<ListRenderItem<Tender>>(({ item }) => {
+    const score = Math.round(item.score ?? 0);
+    const label = [item.title, item.deadline ? `${t('deadline')} ${date(item.deadline)}` : '',
+      t('relevanceOf', { n: score })].filter(Boolean).join('. ');
+    return (
+      <Link href={{ pathname: '/tenders/[id]', params: { id: String(item.id) } }} asChild>
+        <Pressable style={s.card} accessibilityRole="link" accessibilityLabel={label}>
+          <View style={{ flex: 1 }}>
+            <Text style={s.title} numberOfLines={3}>{item.title}</Text>
+            <Text style={s.meta}>
+              {item.country}
+              {item.buyer ? ` · ${item.buyer}` : ''}
+              {item.deadline ? ` · ${t('deadline')} ${date(item.deadline)}` : ''}
+            </Text>
+            {item.amount ? <Text style={s.meta}>{money(item.amount, item.currency)}</Text> : null}
+            {item.international ? <Text style={s.pill}>{t('openIntl')}</Text> : null}
+          </View>
+          <Text style={s.score} importantForAccessibility="no">{score}</Text>
+        </Pressable>
+      </Link>
+    );
+  }, [s]);
+
   return (
     <>
       <Stack.Screen
@@ -50,23 +75,7 @@ export default function Tenders() {
         contentContainerStyle={{ padding: 14 }}
         refreshControl={<RefreshControl refreshing={loading} onRefresh={load} tintColor={colors.primary} />}
         ListEmptyComponent={!loading ? <Text style={s.empty}>{error ?? t('empty')}</Text> : undefined}
-        renderItem={({ item }) => (
-          <Link href={{ pathname: '/tenders/[id]', params: { id: String(item.id) } }} asChild>
-            <Pressable style={s.card}>
-              <View style={{ flex: 1 }}>
-                <Text style={s.title} numberOfLines={3}>{item.title}</Text>
-                <Text style={s.meta}>
-                  {item.country}
-                  {item.buyer ? ` · ${item.buyer}` : ''}
-                  {item.deadline ? ` · ${t('deadline')} ${date(item.deadline)}` : ''}
-                </Text>
-                {item.amount ? <Text style={s.meta}>{money(item.amount, item.currency)}</Text> : null}
-                {item.international ? <Text style={s.pill}>{t('openIntl')}</Text> : null}
-              </View>
-              <Text style={s.score}>{Math.round(item.score ?? 0)}</Text>
-            </Pressable>
-          </Link>
-        )}
+        renderItem={renderItem}
       />
     </>
   );
@@ -77,6 +86,6 @@ const styles = (colors: Palette) => StyleSheet.create({
   title: { fontSize: 16, fontWeight: '700', color: colors.ink, marginBottom: 4 },
   meta: { color: colors.muted, fontSize: 13 },
   pill: { alignSelf: 'flex-start', marginTop: 6, backgroundColor: colors.primarySoft, color: colors.primary, fontWeight: '700', fontSize: 12, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 99, overflow: 'hidden' },
-  score: { fontSize: 22, fontWeight: '800', color: colors.accent },
+  score: { fontSize: 22, fontWeight: '800', color: colors.accentStrong },
   empty: { textAlign: 'center', color: colors.muted, marginTop: 40, paddingHorizontal: 20 },
 });

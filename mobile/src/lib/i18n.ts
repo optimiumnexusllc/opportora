@@ -26,6 +26,9 @@ const STRINGS = {
   logout: ['Se déconnecter', 'Log out'],
   error: ['Une erreur est survenue', 'Something went wrong'],
   retry: ['Réessayer', 'Retry'],
+  relevanceOf: ['Pertinence {n} sur 100', 'Relevance {n} out of 100'],
+  actionFailed: ["L'action n'a pas pu être enregistrée. Vérifiez la connexion et réessayez.", 'The action could not be saved. Check your connection and try again.'],
+  done: ['fait', 'done'],
 } satisfies Record<string, [string, string]>;
 
 let current: Lang = 'fr';
@@ -34,6 +37,6 @@ export function setLang(lang: string | undefined) {
   current = lang === 'en' ? 'en' : 'fr';
 }
 
-export function t(key: keyof typeof STRINGS): string {
-  return STRINGS[key][current === 'en' ? 1 : 0];
+export function t(key: keyof typeof STRINGS, vars: Record<string, string | number> = {}): string {
+  return STRINGS[key][current === 'en' ? 1 : 0].replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? ''));
 }

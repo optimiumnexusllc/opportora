@@ -11,9 +11,10 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import { API_URL } from './api';
 
 export type Palette = {
-  ink: string; muted: string; paper: string; card: string; line: string;
+  ink: string; muted: string; paper: string; card: string; line: string; fieldBorder: string;
   primary: string; primarySoft: string; onPrimary: string;
-  accent: string; accentSoft: string; danger: string; dangerSoft: string; radius: number;
+  accent: string; accentSoft: string; accentStrong: string; onAccentStrong: string;
+  danger: string; dangerSoft: string; radius: number;
 };
 
 type BrandColors = { ink: string; paper: string; surface: string; primary: string; accent: string; danger: string; on_primary?: string };
@@ -62,8 +63,12 @@ export function paletteOf(brand: Brand): Palette {
   const c = brand.colors;
   return {
     ink: c.ink, paper: c.paper, card: c.surface, muted: mix(c.ink, c.surface, 0.66), line: mix(c.ink, c.surface, 0.14),
+    fieldBorder: mix(c.ink, c.surface, 0.55), // contour des champs : 3:1 au moins (WCAG 1.4.11)
     primary: c.primary, primarySoft: mix(c.primary, c.surface, 0.1), onPrimary: readableOn(c.primary, c.ink),
-    accent: c.accent, accentSoft: mix(c.accent, c.surface, 0.14), danger: c.danger, dangerSoft: mix(c.danger, c.surface, 0.1),
+    accent: c.accent, accentSoft: mix(c.accent, c.surface, 0.14),
+    // or assombri pour les boutons : texte lisible à 4,5:1 au moins (WCAG 1.4.3)
+    accentStrong: mix(c.accent, c.ink, 0.7), onAccentStrong: readableOn(mix(c.accent, c.ink, 0.7), c.ink),
+    danger: c.danger, dangerSoft: mix(c.danger, c.surface, 0.1),
     radius: brand.radius,
   };
 }

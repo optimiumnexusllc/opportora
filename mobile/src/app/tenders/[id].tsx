@@ -18,16 +18,30 @@ export default function TenderDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [tender, setTender] = useState<Tender | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   useEffect(() => {
-    api.tender(Number(id)).then(setTender).catch((e: unknown) => setError(e instanceof Error ? e.message : t('error')));
+    let alive = true; // écran quitté avant la réponse : rien n'est mis à jour
+    api.tender(Number(id))
+      .then((data) => { if (alive) setTender(data); })
+      .catch((e: unknown) => { if (alive) setError(e instanceof Error ? e.message : t('error')); });
+    return () => { alive = false; };
   }, [id]);
 
   const setStatus = async (status: 'saved' | 'applied' | 'dismissed') => {
-    if (!tender?.match_id) return;
-    await api.setStatus(tender.match_id, status);
-    if (status === 'dismissed') router.back();
-    else setTender({ ...tender, status });
+    if (!tender?.match_id || busy) return; // un seul envoi à la fois (double appui)
+    setBusy(true);
+    setActionError(null);
+    try {
+      await api.setStatus(tender.match_id, status);
+      if (status === 'dismissed') router.back();
+      else setTender({ ...tender, status });
+    } catch {
+      setActionError(t('actionFailed'));
+    } finally {
+      setBusy(false);
+    }
   };
 
   if (error) return <Text style={s.empty}>{error}</Text>;
@@ -38,7 +52,7 @@ export default function TenderDetail() {
       <Stack.Screen options={{ title: tender.reference || t('tenders') }} />
       <Text style={s.h1}>{tender.title}</Text>
       <Text style={s.meta}>{tender.country} · {tender.zone}{tender.buyer ? ` · ${tender.buyer}` : ''}</Text>
-      <View style={s.row}>
+      <View style={s.row} accessibilityRole="summary">
         <Kpi label={t('deadline')} value={date(tender.deadline)} />
         <Kpi label={t('amount')} value={money(tender.amount, tender.currency)} />
         <Kpi label={t('relevance')} value={`${Math.round(tender.score ?? 0)}/100`} />
@@ -47,7 +61,7 @@ export default function TenderDetail() {
         <Text style={s.h2}>{t('summary')}</Text>
         <Text style={s.body}>{tender.summary}</Text>
         {tender.url.startsWith('https://') ? (
-          <Pressable onPress={() => WebBrowser.openBrowserAsync(tender.url)}>
+          <Pressable onPress={() => WebBrowser.openBrowserAsync(tender.url)} accessibilityRole="link" hitSlop={8}>
             <Text style={s.link}>{t('original')} →</Text>
           </Pressable>
         ) : null}
@@ -60,9 +74,10 @@ export default function TenderDetail() {
       </View>
       {tender.match_id ? (
         <View style={{ gap: 8 }}>
-          <Btn label={t('follow')} onPress={() => setStatus('saved')} active={tender.status === 'saved'} />
-          <Btn label={t('applied')} onPress={() => setStatus('applied')} active={tender.status === 'applied'} gold />
-          <Btn label={t('dismiss')} onPress={() => setStatus('dismissed')} ghost />
+          {actionError ? <Text style={s.error} accessibilityRole="alert" accessibilityLiveRegion="polite">{actionError}</Text> : null}
+          <Btn label={t('follow')} onPress={() => setStatus('saved')} active={tender.status === 'saved'} busy={busy} />
+          <Btn label={t('applied')} onPress={() => setStatus('applied')} active={tender.status === 'applied'} busy={busy} gold />
+          <Btn label={t('dismiss')} onPress={() => setStatus('dismissed')} busy={busy} ghost />
         </View>
       ) : null}
     </ScrollView>
@@ -72,19 +87,22 @@ export default function TenderDetail() {
 function Kpi({ label, value }: { label: string; value: string }) {
   const { s } = useStyles();
   return (
-    <View style={s.kpi}>
+    <View style={s.kpi} accessible accessibilityLabel={`${label} : ${value}`}>
       <Text style={s.meta}>{label}</Text>
       <Text style={s.kpiValue}>{value}</Text>
     </View>
   );
 }
 
-function Btn({ label, onPress, gold, ghost, active }: { label: string; onPress: () => void; gold?: boolean; ghost?: boolean; active?: boolean }) {
+function Btn({ label, onPress, gold, ghost, active, busy }: { label: string; onPress: () => void; gold?: boolean; ghost?: boolean; active?: boolean; busy?: boolean }) {
   const { colors, s } = useStyles();
-  const bg = ghost ? 'transparent' : gold ? colors.accent : colors.primary;
+  const bg = ghost ? 'transparent' : gold ? colors.accentStrong : colors.primary;
   return (
-    <Pressable onPress={onPress} style={[s.btn, { backgroundColor: bg, borderWidth: ghost ? 1.5 : 0, opacity: active ? 0.6 : 1 }]}>
-      <Text style={[s.btnText, { color: ghost ? colors.primary : gold ? '#FFFFFF' : colors.onPrimary }]}>{active ? `✓ ${label}` : label}</Text>
+    <Pressable onPress={onPress} disabled={busy}
+      accessibilityRole="button" accessibilityLabel={active ? `${label}, ${t('done')}` : label}
+      accessibilityState={{ selected: !!active, disabled: !!busy, busy: !!busy }}
+      style={[s.btn, { backgroundColor: bg, borderWidth: ghost ? 1.5 : 0, opacity: active || busy ? 0.6 : 1 }]}>
+      <Text style={[s.btnText, { color: ghost ? colors.primary : gold ? colors.onAccentStrong : colors.onPrimary }]}>{active ? `✓ ${label}` : label}</Text>
     </Pressable>
   );
 }
@@ -102,4 +120,5 @@ const styles = (colors: Palette) => StyleSheet.create({
   btn: { borderRadius: colors.radius, padding: 14, alignItems: 'center', borderColor: colors.primary },
   btnText: { color: '#fff', fontWeight: '700' },
   empty: { textAlign: 'center', color: colors.muted, marginTop: 40 },
+  error: { color: colors.danger, backgroundColor: colors.dangerSoft, padding: 10, borderRadius: colors.radius, fontSize: 14 },
 });
