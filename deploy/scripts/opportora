@@ -243,8 +243,14 @@ cmd_doctor() {
 
   local svc state health
   for svc in db redis web scheduler caddy; do
-    state=$(compose ps --format '{{.Service}} {{.State}} {{.Health}}' 2>/dev/null | awk -v s="$svc" '$1==s {print $2" "$3}')
-    health=${state#* }; state=${state%% *}
+    local tries=0
+    while :; do
+      state=$(compose ps --format '{{.Service}} {{.State}} {{.Health}}' 2>/dev/null | awk -v s="$svc" '$1==s {print $2" "$3}')
+      health=${state#* }; state=${state%% *}
+      # juste après un démarrage, Docker attend la fin de la période de grâce : on patiente jusqu'à 60 s
+      [ "$health" = starting ] && [ "$tries" -lt 12 ] || break
+      tries=$((tries + 1)); sleep 5
+    done
     if [ "$state" != running ]; then problem "Service $svc : ${state:-absent}"
     elif [ -n "$health" ] && [ "$health" != running ] && [ "$health" != healthy ]; then problem "Service $svc : $health"
     else ok "Service $svc en marche${health:+ ($health)}"; fi
