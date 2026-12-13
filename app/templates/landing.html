@@ -1,4 +1,23 @@
 {% extends "layout_public.html" %}
+{% block head %}
+{#- Données structurées (schema.org) : organisation, site et offre, pour les résultats enrichis des moteurs #}
+{%- set home = brand.base_url ~ '/' %}
+{%- set logo = brand.base_url ~ (brand.asset_url('logo') if 'logo' in brand.assets else '/static/favicon.svg') %}
+{%- set ld_offers = [] %}
+{%- for p in resolved_plans(brand, lang) %}{% for price, cur in [(p.price_fcfa, 'XOF'), (p.price_eur, 'EUR'), (p.price_usd, 'USD')] if price %}
+{%- set _ = ld_offers.append({"@type": "Offer", "name": p.name, "price": price, "priceCurrency": cur, "url": brand.base_url ~ "/inscription",
+    "priceSpecification": {"@type": "UnitPriceSpecification", "price": price, "priceCurrency": cur, "unitCode": "MON"}}) %}
+{%- endfor %}{% endfor %}
+{%- set ld = {"@context": "https://schema.org", "@graph": [
+    {"@type": "Organization", "@id": home ~ "#organisation", "name": brand.name, "url": home, "logo": logo,
+     "email": brand.cfg.content.support_email},
+    {"@type": "WebSite", "@id": home ~ "#site", "name": brand.name, "url": home, "inLanguage": lang,
+     "publisher": {"@id": home ~ "#organisation"}},
+    {"@type": "SoftwareApplication", "name": brand.name, "url": home, "applicationCategory": "BusinessApplication",
+     "operatingSystem": "Web, Android, iOS", "description": B('content', 'hero_text'), "inLanguage": lang,
+     "offers": ld_offers, "provider": {"@id": home ~ "#organisation"}}]} %}
+<script type="application/ld+json">{{ ld|tojson }}</script>
+{% endblock %}
 {% block content %}
 {% if request.query_params.get('compte') == 'supprime' %}<div class="notice" role="status"><p>{{ t('account_deleted') }}</p></div>{% endif %}
 

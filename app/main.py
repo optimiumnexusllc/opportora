@@ -185,7 +185,7 @@ async def _http_errors(request: Request, exc: StarletteHTTPException):
     if wants_html and exc.status_code in (401, 403, 404, 405, 429):
         with SessionLocal() as db:
             user = _web_user(request, db)
-            return page(request, "error.html", user, status_code=exc.status_code, code=exc.status_code)
+            return page(request, "error.html", user, status_code=exc.status_code, code=exc.status_code, noindex=True)
     return await http_exception_handler(request, exc)
 
 

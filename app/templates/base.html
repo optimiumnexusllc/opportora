@@ -7,11 +7,26 @@
 <title>{% block title %}{{ seo_title }}{% endblock %}</title>
 <meta name="description" content="{{ brand.cfg.seo.description.get(lang) or B('content', 'hero_text')|truncate(160) }}">
 {% if brand.cfg.seo.noindex or noindex %}<meta name="robots" content="noindex">{% endif %}
+{#- Une adresse par langue : la langue par défaut sans paramètre, les autres avec ?lang= (canonique + hreflang) #}
+{%- set langs = brand.cfg.features.languages %}{% set default_lang = brand.cfg.features.default_language %}
+{%- set page_url = brand.base_url ~ request.url.path %}
+{%- set canonical = page_url ~ ('?lang=' ~ lang if lang != default_lang else '') %}
+<link rel="canonical" href="{{ canonical }}">
+{% if langs|length > 1 %}{% for l in langs %}<link rel="alternate" hreflang="{{ l }}" href="{{ page_url }}{{ '?lang=' ~ l if l != default_lang else '' }}">
+{% endfor %}<link rel="alternate" hreflang="x-default" href="{{ page_url }}">
+{% endif -%}
 <meta name="theme-color" content="{{ brand.cfg.theme.primary }}">
 <meta property="og:site_name" content="{{ brand.name }}">
 <meta property="og:title" content="{{ self.title() }}">
+<meta property="og:description" content="{{ brand.cfg.seo.description.get(lang) or B('content', 'hero_text')|truncate(200) }}">
 <meta property="og:type" content="website">
-{% if 'og' in brand.assets %}<meta property="og:image" content="{{ brand.base_url }}{{ brand.asset_url('og') }}">{% endif %}
+<meta property="og:url" content="{{ canonical }}">
+<meta property="og:locale" content="{{ 'en_US' if lang == 'en' else 'fr_FR' }}">
+{%- set og_image = (brand.base_url ~ brand.asset_url('og')) if 'og' in brand.assets else (brand.base_url ~ '/static/og.png' if brand.is_default else '') %}
+{% if og_image %}<meta property="og:image" content="{{ og_image }}">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">{% endif %}
+{% block head %}{% endblock %}
 <link rel="icon" href="{{ brand.asset_url('favicon') if 'favicon' in brand.assets else '/static/favicon.svg' }}">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="preload" href="/static/fonts/{{ brand.cfg.theme.font }}-latin-{{ 'wght' if brand.cfg.theme.font != 'atkinson-hyperlegible' else '400' }}-normal.woff2" as="font" type="font/woff2" crossorigin>

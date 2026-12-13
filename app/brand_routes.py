@@ -68,17 +68,37 @@ def robots(request: Request):
     bv = _host_brand(request)
     if bv.cfg.seo.noindex:
         return PlainTextResponse("User-agent: *\nDisallow: /\n")
-    return PlainTextResponse(f"User-agent: *\nDisallow: /app\nDisallow: /admin\nDisallow: /api\n"
-                             f"Sitemap: {bv.base_url}/sitemap.xml\n")
+    return PlainTextResponse(
+        "User-agent: *\nDisallow: /app\nDisallow: /admin\nDisallow: /api\nDisallow: /caution/\n"
+        f"Disallow: /reinitialiser\nDisallow: /mot-de-passe-oublie\nDisallow: /connexion\nSitemap: {bv.base_url}/sitemap.xml\n")
+
+
+SITEMAP_PAGES = (("/", "1.0", "weekly"), ("/inscription", "0.8", "monthly"), ("/cgu", "0.2", "yearly"),
+                 ("/confidentialite", "0.2", "yearly"), ("/mentions-legales", "0.2", "yearly"))
 
 
 @router.get("/sitemap.xml")
 def sitemap(request: Request):
+    """Plan du site : une entrée par page publique, avec ses variantes de langue (hreflang)."""
+    from xml.sax.saxutils import escape
+
     bv = _host_brand(request)
-    paths = ["/", "/inscription", "/connexion", "/mentions-legales", "/cgu", "/confidentialite"]
-    urls = "".join(f"<url><loc>{bv.base_url}{p}</loc></url>" for p in paths)
-    return Response(f'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
-                    f"{urls}</urlset>", media_type="application/xml")
+    langs, default = bv.cfg.features.languages, bv.cfg.features.default_language
+    lastmod = (bv.brand.updated_at or bv.brand.created_at).strftime("%Y-%m-%d")
+
+    def href(path: str, lang: str) -> str:
+        return escape(f"{bv.base_url}{path}" + ("" if lang == default else f"?lang={lang}"))
+
+    urls = []
+    for path, priority, freq in SITEMAP_PAGES:
+        alternates = "".join(f'<xhtml:link rel="alternate" hreflang="{lg}" href="{href(path, lg)}"/>' for lg in langs) \
+            if len(langs) > 1 else ""
+        for lg in langs:
+            urls.append(f"<url><loc>{href(path, lg)}</loc><lastmod>{lastmod}</lastmod><changefreq>{freq}</changefreq>"
+                        f"<priority>{priority}</priority>{alternates}</url>")
+    return Response('<?xml version="1.0" encoding="UTF-8"?>'
+                    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">'
+                    f"{''.join(urls)}</urlset>", media_type="application/xml")
 
 
 @router.get("/api/brand", include_in_schema=True)
