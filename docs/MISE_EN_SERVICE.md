@@ -59,7 +59,7 @@ opportora config wizard   # assistant pas à pas
 | Analyse IA | `OPP_LLM_API_KEY`, `OPP_LLM_MODEL` | Fournisseur compatible OpenAI |
 | Agent de navigation | `OPENAI_API_KEY` (ou autre modèle via `OPP_BROWSER_USE_LLM`) | Idem |
 | E-mails | `OPP_SMTP_*` | Brevo, Amazon SES, Postmark… Configurez SPF, DKIM et DMARC sur opportora.com |
-| Carte en USD et EUR | `OPP_STRIPE_SECRET_KEY`, `OPP_STRIPE_WEBHOOK_SECRET` | Stripe d'OPTIMIUM NEXUS LLC. Webhook : `https://opportora.com/api/billing/stripe/webhook`, événement `checkout.session.completed` |
+| Paiement en USD et EUR (carte, prélèvement SEPA, portefeuilles) | `OPP_STRIPE_SECRET_KEY`, `OPP_STRIPE_WEBHOOK_SECRET` | Stripe d'OPTIMIUM NEXUS LLC. Clé **restreinte** (`rk_live_…`) avec la seule permission « Checkout Sessions : écriture ». Webhook : `https://opportora.com/api/billing/stripe/webhook`, événements `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed` et `checkout.session.expired` |
 | Mobile Money | `OPP_CINETPAY_*`, `OPP_PAYSTACK_SECRET_KEY` | Demandent en général une société enregistrée dans le pays |
 | WhatsApp | `OPP_WHATSAPP_TOKEN`, `OPP_WHATSAPP_PHONE_ID`, `OPP_WHATSAPP_VERIFY_TOKEN`, `OPP_WHATSAPP_APP_SECRET` | Meta WhatsApp Cloud API ; webhook `https://opportora.com/api/whatsapp/webhook` |
 | Mentions légales | `OPP_HOSTING_PROVIDER` | Nom et adresse de votre hébergeur |

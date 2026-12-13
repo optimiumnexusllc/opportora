@@ -107,6 +107,20 @@ STRIPE_ZERO_DECIMAL = {"BIF", "CLP", "DJF", "GNF", "JPY", "KMF", "KRW", "MGA", "
                        "XAF", "XOF", "XPF"}
 
 
+# Version de l'API Stripe fixée : un changement de version du compte ne modifie pas le comportement de l'intégration
+STRIPE_API_VERSION = "2026-11-18.endive"
+# Étiquette des sessions de paiement dans le tableau de bord Stripe (nom + 8 lettres, recommandation Stripe)
+STRIPE_INTEGRATION_ID = "opportora-abonnement-kqwzvmtb"
+
+
+def stripe_client(api_key: str):
+    """Client Stripe officiel (StripeClient), asynchrone, version d'API fixée, nouvelles tentatives sûres."""
+    import stripe
+
+    return stripe.StripeClient(api_key, stripe_version=STRIPE_API_VERSION, http_client=stripe.HTTPXClient(),
+                               max_network_retries=2)
+
+
 def stripe_amount(amount: int, currency: str) -> int:
     return amount if currency.upper() in STRIPE_ZERO_DECIMAL else amount * 100
 
@@ -206,15 +220,18 @@ async def create_checkout(company: Company, plan_code: str, email: str, bv=None)
             r.raise_for_status()
             return payment, r.json()["data"]["authorization_url"]
         if provider == "stripe":
-            r = await client.post("https://api.stripe.com/v1/checkout/sessions", auth=(brand_key or s.stripe_secret_key, ""), data={
+            # Checkout Sessions, sans payment_method_types : Stripe propose les moyens de paiement adaptés au client
+            # (carte, prélèvement SEPA, portefeuilles…). La clé d'idempotence évite un double paiement en cas de
+            # nouvelle tentative réseau.
+            session = await stripe_client(brand_key or s.stripe_secret_key).v1.checkout.sessions.create_async(params={
                 "mode": "payment", "success_url": back, "cancel_url": back, "client_reference_id": payment.transaction_id,
-                "customer_email": email, "line_items[0][quantity]": 1,
-                "line_items[0][price_data][currency]": currency.lower(),
-                "line_items[0][price_data][unit_amount]": stripe_amount(amount, currency),
-                "line_items[0][price_data][product_data][name]": label,
-                "metadata[transaction_id]": payment.transaction_id})
-            r.raise_for_status()
-            return payment, r.json()["url"]
+                "customer_email": email, "integration_identifier": STRIPE_INTEGRATION_ID,
+                "line_items": [{"quantity": 1, "price_data": {
+                    "currency": currency.lower(), "unit_amount": stripe_amount(amount, currency),
+                    "product_data": {"name": label}}}],
+                "metadata": {"transaction_id": payment.transaction_id}},
+                options={"idempotency_key": f"checkout-{payment.transaction_id}"})
+            return payment, session.url
     return payment, f"{back}?demo_paiement={payment.transaction_id}"
 
 
@@ -244,15 +261,17 @@ def verify_paystack_signature(body: bytes, signature: str) -> bool:
 
 
 def verify_stripe_signature(body: bytes, header: str, tolerance: int = 300, secret: str | None = None) -> bool:
+    """Signature Stripe vérifiée par le SDK officiel : horodatage borné, et toutes les signatures v1 acceptées
+    (pendant le renouvellement d'un secret, Stripe en envoie deux)."""
+    import stripe
+
     secret = get_settings().stripe_webhook_secret if secret is None else secret
     if not secret or not header:
         return False
-    parts = dict(p.split("=", 1) for p in header.split(",") if "=" in p)
-    ts, sig = parts.get("t", ""), parts.get("v1", "")
-    if not ts.isdigit() or abs(datetime.now(UTC).timestamp() - int(ts)) > tolerance:
+    try:
+        return stripe.WebhookSignature.verify_header(body.decode("utf-8"), header, secret, tolerance)
+    except (stripe.SignatureVerificationError, UnicodeDecodeError, ValueError):
         return False
-    expected = hmac.new(secret.encode(), f"{ts}.".encode() + body, hashlib.sha256).hexdigest()
-    return hmac.compare_digest(expected, sig)
 
 
 def verify_cinetpay_token(form: dict, token: str) -> bool:

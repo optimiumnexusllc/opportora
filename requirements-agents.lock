@@ -1756,6 +1756,7 @@ requests==2.34.2 \
     # via
     #   google-auth
     #   google-genai
+    #   stripe
     #   tiktoken
 rpds-py==2026.9.1 \
     --hash=sha256:00ba2d8c7dd4ee537978ddf4b3fbd712bef2d8751603f7f3146b3f4287768e25 \
@@ -1995,6 +1996,10 @@ starlette==1.10.0 \
     #   fastapi
     #   mcp
     #   sse-starlette
+stripe==17.1.0 \
+    --hash=sha256:767b8e0f350b2b00fae7f8fbe7e28d4c215aac23529c833f0e77ec20c5f3bb48 \
+    --hash=sha256:c8089bacd9f7d95b62e3f4c0fc6cb5dc719eb09b9d09c6ff330800d36bf8b6eb
+    # via -r requirements.txt
 tenacity==9.1.4 \
     --hash=sha256:6095a360c919085f28c6527de529e76a06ad89b23659fa881ae0649b867a9d55 \
     --hash=sha256:adb31d4c263f2bd041081ab33b498309a57c77f9acf2db65aadf0898179cf93a
@@ -2091,6 +2096,7 @@ typing-extensions==4.16.0 \
     #   pydantic-settings
     #   python-docx
     #   sqlalchemy
+    #   stripe
     #   typing-inspection
 typing-inspection==0.4.5 \
     --hash=sha256:7f16c411e7930dc79596d42ab44672a3fe5f60eb34b781a1647e7872363120c7 \

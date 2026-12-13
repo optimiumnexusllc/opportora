@@ -780,13 +780,23 @@ async def stripe_webhook(request: Request, brand_slug: str = "", db: Session = D
         raise HTTPException(401, "Signature invalide")
     event = await request.json()
     obj = (event.get("data") or {}).get("object") or {}
-    if event.get("type") == "checkout.session.completed" and obj.get("payment_status") == "paid":
+    kind = event.get("type", "")
+    # completed : payé tout de suite (carte) ; async_payment_succeeded : prélèvement ou virement confirmé plus tard.
+    # Une session « completed » encore impayée attend son événement asynchrone. Échec ou expiration : paiement échoué.
+    if kind in STRIPE_EVENTS:
         payment = _payment(db, obj.get("client_reference_id", ""))
-        if payment and stripe_event_matches(db, payment, obj, brand):
-            _settle(db, payment, True)
-        elif payment:
+        if payment and not stripe_event_matches(db, payment, obj, brand):
             audit(db, "payment_mismatch", request, target=payment.transaction_id, brand=brand_slug or "plateforme")
+        elif payment:
+            paid = kind in ("checkout.session.completed", "checkout.session.async_payment_succeeded") \
+                and obj.get("payment_status") in ("paid", "no_payment_required")
+            failed = kind in ("checkout.session.async_payment_failed", "checkout.session.expired")
+            _settle(db, payment, paid, failed)
     return {"ok": True}
+
+
+STRIPE_EVENTS = ("checkout.session.completed", "checkout.session.async_payment_succeeded",
+                 "checkout.session.async_payment_failed", "checkout.session.expired")
 
 
 def stripe_event_matches(db: Session, payment: Payment, obj: dict, brand) -> bool:

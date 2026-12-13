@@ -59,7 +59,7 @@ Les boutons **Voir le site** et **Voir l'espace client** ouvrent la plateforme a
 ## Encaissement et commission
 
 - **Par la plateforme** : les paiements passent par CinetPay, Paystack ou Stripe de la plateforme. Chaque paiement porte la marque et le taux de commission en vigueur, pour le relevé de reversement.
-- **Par le compte Stripe de la marque** : saisissez la clé secrète (`sk_live_…`, ou mieux une clé restreinte `rk_live_…`) et le secret du webhook (`whsec_…`). Dans Stripe, créez le webhook `https://opportora.com/api/billing/stripe/webhook/<marque>` pour l'événement `checkout.session.completed`. Les francs CFA (XOF, XAF) sont transmis à Stripe sans multiplication par 100.
+- **Par le compte Stripe de la marque** : saisissez une clé restreinte (`rk_live_…`, permission « Checkout Sessions : écriture » ; une clé complète `sk_live_…` est acceptée mais déconseillée) et le secret du webhook (`whsec_…`). Dans Stripe, créez le webhook `https://opportora.com/api/billing/stripe/webhook/<marque>` pour les événements `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed` et `checkout.session.expired` (les prélèvements sont confirmés après quelques jours). Les francs CFA (XOF, XAF) sont transmis à Stripe sans multiplication par 100.
 
 ## Application mobile par marque
 
